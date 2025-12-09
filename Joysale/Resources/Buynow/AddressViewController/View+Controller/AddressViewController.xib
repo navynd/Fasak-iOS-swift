@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.XIB" version="3.0" toolsVersion="15505" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES">
+    <device id="retina6_1" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <deployment identifier="iOS"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="15509"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <objects>
+        <placeholder placeholderIdentifier="IBFilesOwner" id="-1" userLabel="File's Owner" customClass="AddressViewController" customModule="Joysale" customModuleProvider="target">
+            <connections>
+                <outlet property="continueButton" destination="N36-RE-1Xq" id="Uev-YN-dTZ"/>
+                <outlet property="tableView" destination="Wzg-z0-ySq" id="jsQ-Ur-klt"/>
+                <outlet property="view" destination="i5M-Pr-FkT" id="sfx-zR-JGt"/>
+            </connections>
+        </placeholder>
+        <placeholder placeholderIdentifier="IBFirstResponder" id="-2" customClass="UIResponder"/>
+        <view clearsContextBeforeDrawing="NO" contentMode="scaleToFill" id="i5M-Pr-FkT">
+            <rect key="frame" x="0.0" y="0.0" width="414" height="896"/>
+            <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+            <subviews>
+                <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" translatesAutoresizingMaskIntoConstraints="NO" id="zeS-5A-Zvd">
+                    <rect key="frame" x="0.0" y="44" width="414" height="852"/>
+                    <subviews>
+                        <tableView clipsSubviews="YES" contentMode="scaleToFill" alwaysBounceVertical="YES" style="grouped" separatorStyle="none" rowHeight="-1" estimatedRowHeight="-1" sectionHeaderHeight="18" sectionFooterHeight="3" translatesAutoresizingMaskIntoConstraints="NO" id="Wzg-z0-ySq">
+                            <rect key="frame" x="0.0" y="0.0" width="414" height="763"/>
+                            <color key="backgroundColor" name="BackGroundColor"/>
+                            <connections>
+                                <outlet property="dataSource" destination="-1" id="sYM-nT-pKf"/>
+                                <outlet property="delegate" destination="-1" id="a1A-SG-AGv"/>
+                            </connections>
+                        </tableView>
+                        <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="S3f-Rw-mSM">
+                            <rect key="frame" x="0.0" y="763" width="414" height="89"/>
+                            <subviews>
+                                <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="roundedRect" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="N36-RE-1Xq">
+                                    <rect key="frame" x="10" y="10" width="394" height="40"/>
+                                    <constraints>
+                                        <constraint firstAttribute="height" constant="40" id="jtT-LP-LEx"/>
+                                    </constraints>
+                                    <state key="normal" title="Button"/>
+                                    <connections>
+                                        <action selector="continueButtonAct:" destination="-1" eventType="touchUpInside" id="r2f-yU-SgU"/>
+                                    </connections>
+                                </button>
+                            </subviews>
+                            <color key="backgroundColor" name="whitecolor"/>
+                            <constraints>
+                                <constraint firstItem="N36-RE-1Xq" firstAttribute="top" secondItem="S3f-Rw-mSM" secondAttribute="top" constant="10" id="LuQ-ln-lV3"/>
+                                <constraint firstAttribute="trailing" secondItem="N36-RE-1Xq" secondAttribute="trailing" constant="10" id="h7D-gP-SMI"/>
+                                <constraint firstItem="N36-RE-1Xq" firstAttribute="leading" secondItem="S3f-Rw-mSM" secondAttribute="leading" constant="10" id="mz0-To-FXa"/>
+                                <constraint firstAttribute="bottom" relation="greaterThanOrEqual" secondItem="N36-RE-1Xq" secondAttribute="bottom" constant="5" id="qvW-Ev-5E5"/>
+                            </constraints>
+                        </view>
+                    </subviews>
+                </stackView>
+            </subviews>
+            <color key="backgroundColor" name="clearcolor"/>
+            <constraints>
+                <constraint firstItem="zeS-5A-Zvd" firstAttribute="bottom" secondItem="i5M-Pr-FkT" secondAttribute="bottom" id="JaC-CE-tDd"/>
+                <constraint firstItem="N36-RE-1Xq" firstAttribute="bottom" secondItem="fnl-2z-Ty3" secondAttribute="bottom" constant="-5" id="aOd-Gc-cDP"/>
+                <constraint firstItem="zeS-5A-Zvd" firstAttribute="top" secondItem="fnl-2z-Ty3" secondAttribute="top" id="me2-HE-uKs"/>
+                <constraint firstItem="zeS-5A-Zvd" firstAttribute="trailing" secondItem="fnl-2z-Ty3" secondAttribute="trailing" id="tE5-Mb-AN3"/>
+                <constraint firstItem="zeS-5A-Zvd" firstAttribute="leading" secondItem="fnl-2z-Ty3" secondAttribute="leading" id="z2F-0b-JK7"/>
+            </constraints>
+            <viewLayoutGuide key="safeArea" id="fnl-2z-Ty3"/>
+            <point key="canvasLocation" x="141" y="86"/>
+        </view>
+    </objects>
+    <resources>
+        <namedColor name="BackGroundColor">
+            <color red="0.95686274509803926" green="0.95686274509803926" blue="0.95686274509803926" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </namedColor>
+        <namedColor name="clearcolor">
+            <color red="1" green="1" blue="1" alpha="0.0" colorSpace="custom" customColorSpace="sRGB"/>
+        </namedColor>
+        <namedColor name="whitecolor">
+            <color red="1" green="1" blue="1" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </namedColor>
+    </resources>
+</document>

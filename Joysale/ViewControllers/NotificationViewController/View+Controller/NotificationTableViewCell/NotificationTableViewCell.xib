@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES">
+    <device id="retina6_1" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <deployment identifier="iOS"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <objects>
+        <placeholder placeholderIdentifier="IBFilesOwner" id="-1" userLabel="File's Owner"/>
+        <placeholder placeholderIdentifier="IBFirstResponder" id="-2" customClass="UIResponder"/>
+        <tableViewCell contentMode="scaleToFill" selectionStyle="none" indentationWidth="10" rowHeight="106" id="KGk-i7-Jjw" customClass="NotificationTableViewCell" customModule="Joysale" customModuleProvider="target">
+            <rect key="frame" x="0.0" y="0.0" width="320" height="106"/>
+            <autoresizingMask key="autoresizingMask"/>
+            <tableViewCellContentView key="contentView" opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center" tableViewCell="KGk-i7-Jjw" id="H2p-sc-9uM">
+                <rect key="frame" x="0.0" y="0.0" width="320" height="106"/>
+                <autoresizingMask key="autoresizingMask"/>
+                <subviews>
+                    <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFill" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="applogo" translatesAutoresizingMaskIntoConstraints="NO" id="AS4-DY-Zqk">
+                        <rect key="frame" x="10" y="20.5" width="65" height="65"/>
+                        <color key="backgroundColor" name="whitecolor"/>
+                        <constraints>
+                            <constraint firstAttribute="height" constant="65" id="DhP-Ee-Jaf"/>
+                            <constraint firstAttribute="width" constant="65" id="YkY-eA-oOE"/>
+                        </constraints>
+                    </imageView>
+                    <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" translatesAutoresizingMaskIntoConstraints="NO" id="Nw8-c9-PB0">
+                        <rect key="frame" x="85" y="22.5" width="200" height="61"/>
+                        <subviews>
+                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Label" textAlignment="natural" lineBreakMode="tailTruncation" numberOfLines="10" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="8ti-zj-QB7">
+                                <rect key="frame" x="0.0" y="0.0" width="200" height="20.5"/>
+                                <fontDescription key="fontDescription" type="system" pointSize="17"/>
+                                <nil key="textColor"/>
+                                <nil key="highlightedColor"/>
+                            </label>
+                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Label" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="Or1-FG-HP3">
+                                <rect key="frame" x="0.0" y="20.5" width="200" height="20"/>
+                                <constraints>
+                                    <constraint firstAttribute="height" constant="20" id="uSD-3T-Vze"/>
+                                </constraints>
+                                <fontDescription key="fontDescription" type="system" pointSize="17"/>
+                                <nil key="textColor"/>
+                                <nil key="highlightedColor"/>
+                            </label>
+                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Label" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="IPL-Mv-ZH5">
+                                <rect key="frame" x="0.0" y="40.5" width="200" height="20.5"/>
+                                <constraints>
+                                    <constraint firstAttribute="height" priority="250" constant="20" id="NB3-0e-Lgw"/>
+                                </constraints>
+                                <fontDescription key="fontDescription" type="system" pointSize="17"/>
+                                <nil key="textColor"/>
+                                <nil key="highlightedColor"/>
+                            </label>
+                        </subviews>
+                    </stackView>
+                    <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="InArrowImg" translatesAutoresizingMaskIntoConstraints="NO" id="hGV-LK-X5T">
+                        <rect key="frame" x="290" y="43" width="20" height="20"/>
+                        <color key="tintColor" name="textfiledBackGroundColor"/>
+                        <constraints>
+                            <constraint firstAttribute="height" constant="20" id="OMW-BA-JWz"/>
+                            <constraint firstAttribute="width" constant="20" id="nOh-Mb-0Z9"/>
+                        </constraints>
+                    </imageView>
+                </subviews>
+                <constraints>
+                    <constraint firstItem="Nw8-c9-PB0" firstAttribute="leading" secondItem="AS4-DY-Zqk" secondAttribute="trailing" constant="10" id="1Dg-Oq-Ec7"/>
+                    <constraint firstItem="AS4-DY-Zqk" firstAttribute="centerY" secondItem="H2p-sc-9uM" secondAttribute="centerY" id="8cS-7r-bBP"/>
+                    <constraint firstItem="AS4-DY-Zqk" firstAttribute="leading" secondItem="H2p-sc-9uM" secondAttribute="leading" constant="10" id="DpH-ld-pgr"/>
+                    <constraint firstItem="Nw8-c9-PB0" firstAttribute="centerY" secondItem="AS4-DY-Zqk" secondAttribute="centerY" id="HlV-E5-L6Z"/>
+                    <constraint firstItem="hGV-LK-X5T" firstAttribute="leading" secondItem="Nw8-c9-PB0" secondAttribute="trailing" constant="5" id="Ik5-xo-xy8"/>
+                    <constraint firstAttribute="bottom" relation="greaterThanOrEqual" secondItem="Nw8-c9-PB0" secondAttribute="bottom" constant="10" id="RD8-uD-Pji"/>
+                    <constraint firstItem="hGV-LK-X5T" firstAttribute="centerY" secondItem="H2p-sc-9uM" secondAttribute="centerY" id="gjK-LZ-clz"/>
+                    <constraint firstItem="AS4-DY-Zqk" firstAttribute="top" relation="greaterThanOrEqual" secondItem="H2p-sc-9uM" secondAttribute="top" constant="10" id="swH-PH-29R"/>
+                    <constraint firstAttribute="trailing" secondItem="hGV-LK-X5T" secondAttribute="trailing" constant="10" id="vX7-pr-Yv0"/>
+                </constraints>
+            </tableViewCellContentView>
+            <viewLayoutGuide key="safeArea" id="njF-e1-oar"/>
+            <connections>
+                <outlet property="amountLabel" destination="Or1-FG-HP3" id="aju-Qv-c94"/>
+                <outlet property="dateLabel" destination="IPL-Mv-ZH5" id="CXy-Dt-W0O"/>
+                <outlet property="messageLabel" destination="8ti-zj-QB7" id="63r-u7-VNv"/>
+                <outlet property="nextArrowImageView" destination="hGV-LK-X5T" id="ad6-6c-fUI"/>
+                <outlet property="userImageView" destination="AS4-DY-Zqk" id="kLr-ii-Y6Z"/>
+            </connections>
+            <point key="canvasLocation" x="137.68115942028987" y="150.66964285714286"/>
+        </tableViewCell>
+    </objects>
+    <resources>
+        <image name="InArrowImg" width="23" height="40"/>
+        <image name="applogo" width="90" height="90"/>
+        <namedColor name="textfiledBackGroundColor">
+            <color red="0.87450980392156863" green="0.87450980392156863" blue="0.87450980392156863" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </namedColor>
+        <namedColor name="whitecolor">
+            <color red="1" green="1" blue="1" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </namedColor>
+    </resources>
+</document>

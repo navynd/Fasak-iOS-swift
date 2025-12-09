@@ -1,0 +1,353 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.XIB" version="3.0" toolsVersion="17506" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES">
+    <device id="retina6_1" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <deployment identifier="iOS"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="17505"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <customFonts key="customFonts">
+        <array key="Proxima Nova Regular.OTF">
+            <string>ProximaNova-Regular</string>
+        </array>
+    </customFonts>
+    <objects>
+        <placeholder placeholderIdentifier="IBFilesOwner" id="-1" userLabel="File's Owner" customClass="SignupViewController" customModule="Joysale" customModuleProvider="target">
+            <connections>
+                <outlet property="backButton" destination="dnK-HO-CTn" id="Rv7-5L-mOv"/>
+                <outlet property="confirmPasswordTextField" destination="Kht-Wq-DEj" id="jw6-Sc-kig"/>
+                <outlet property="confirmPasswordTitleLabel" destination="s3i-4F-zkW" id="xgZ-Ui-xCh"/>
+                <outlet property="descLabel" destination="Ofz-7p-QiZ" id="Qvp-5C-6Mj"/>
+                <outlet property="emailTextField" destination="9s1-hE-q0X" id="QFd-5h-pbk"/>
+                <outlet property="emailTitleLabel" destination="pzC-sc-wfg" id="1eG-XK-Xyb"/>
+                <outlet property="fullNameTextField" destination="Gx5-BA-fcq" id="bjV-rK-67n"/>
+                <outlet property="fullNameTitleLabel" destination="Jou-gi-n1k" id="yaZ-Uy-exL"/>
+                <outlet property="loginButton" destination="QwB-J4-g3L" id="ALz-au-L3F"/>
+                <outlet property="mobileStackView" destination="zzz-Fl-3tg" id="9XE-E7-Vz3"/>
+                <outlet property="mobileTextField" destination="LQf-B2-6Bs" id="hW1-do-wEh"/>
+                <outlet property="mobileTitleLabel" destination="1vX-aG-DPa" id="VYW-MQ-PJt"/>
+                <outlet property="passwordTextField" destination="Kec-Pc-WAU" id="aH6-Xf-GK8"/>
+                <outlet property="passwordTitleLabel" destination="YXe-je-EBj" id="mqF-UE-zAU"/>
+                <outlet property="signupButton" destination="puF-GR-PjJ" id="4ZO-4t-vk3"/>
+                <outlet property="stackViewBottomConst" destination="yn3-Xp-tvv" id="gaQ-Cc-Mad"/>
+                <outlet property="titleLabel" destination="Fte-iT-IFF" id="rWi-Vl-eeN"/>
+                <outlet property="userNameTextfield" destination="TIg-xm-J7u" id="8Uh-z6-7OV"/>
+                <outlet property="userNameTitleLabel" destination="t1c-X8-oep" id="f43-ZR-qfN"/>
+                <outlet property="view" destination="i5M-Pr-FkT" id="sfx-zR-JGt"/>
+                <outletCollection property="errorCollectionLabel" destination="JwG-uo-bhG" collectionClass="NSMutableArray" id="Vmj-GR-xMe"/>
+                <outletCollection property="errorCollectionLabel" destination="B9T-u9-Srp" collectionClass="NSMutableArray" id="Wg6-L1-zpA"/>
+                <outletCollection property="errorCollectionLabel" destination="clj-10-9zZ" collectionClass="NSMutableArray" id="gkT-HV-92N"/>
+                <outletCollection property="errorCollectionLabel" destination="5L9-Na-HGw" collectionClass="NSMutableArray" id="F9v-V8-8SX"/>
+                <outletCollection property="errorCollectionLabel" destination="TPJ-Ix-dvr" collectionClass="NSMutableArray" id="kb6-Ml-y1d"/>
+                <outletCollection property="errorCollectionLabel" destination="Vcl-Re-ENM" collectionClass="NSMutableArray" id="23e-98-ec4"/>
+            </connections>
+        </placeholder>
+        <placeholder placeholderIdentifier="IBFirstResponder" id="-2" customClass="UIResponder"/>
+        <view clearsContextBeforeDrawing="NO" contentMode="scaleToFill" id="i5M-Pr-FkT">
+            <rect key="frame" x="0.0" y="0.0" width="414" height="896"/>
+            <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+            <subviews>
+                <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="dnK-HO-CTn">
+                    <rect key="frame" x="10" y="54" width="30" height="30"/>
+                    <constraints>
+                        <constraint firstAttribute="height" constant="30" id="gu6-Wj-5dO"/>
+                        <constraint firstAttribute="width" constant="30" id="q4M-lW-XYS"/>
+                    </constraints>
+                    <color key="tintColor" name="appblackcolor"/>
+                    <state key="normal" image="detail_back"/>
+                    <connections>
+                        <action selector="backButtonAct:" destination="-1" eventType="touchUpInside" id="zpl-uk-Meq"/>
+                    </connections>
+                </button>
+                <scrollView clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="10G-4n-Osl">
+                    <rect key="frame" x="0.0" y="94" width="414" height="773"/>
+                    <subviews>
+                        <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" spacing="15" translatesAutoresizingMaskIntoConstraints="NO" id="lMX-EQ-bWh">
+                            <rect key="frame" x="20" y="15" width="374" height="757.5"/>
+                            <subviews>
+                                <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Label" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="Fte-iT-IFF">
+                                    <rect key="frame" x="0.0" y="0.0" width="374" height="17"/>
+                                    <fontDescription key="fontDescription" type="system" pointSize="14"/>
+                                    <nil key="textColor"/>
+                                    <nil key="highlightedColor"/>
+                                </label>
+                                <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Label" textAlignment="natural" lineBreakMode="tailTruncation" numberOfLines="0" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="Ofz-7p-QiZ">
+                                    <rect key="frame" x="0.0" y="32" width="374" height="20.5"/>
+                                    <fontDescription key="fontDescription" type="system" pointSize="17"/>
+                                    <nil key="textColor"/>
+                                    <nil key="highlightedColor"/>
+                                </label>
+                                <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" spacing="2" translatesAutoresizingMaskIntoConstraints="NO" id="Cw8-2D-CNh">
+                                    <rect key="frame" x="0.0" y="67.5" width="374" height="82.5"/>
+                                    <subviews>
+                                        <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Label" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="pzC-sc-wfg">
+                                            <rect key="frame" x="0.0" y="0.0" width="374" height="20.5"/>
+                                            <fontDescription key="fontDescription" type="system" pointSize="17"/>
+                                            <nil key="textColor"/>
+                                            <nil key="highlightedColor"/>
+                                        </label>
+                                        <textField opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="left" contentVerticalAlignment="center" textAlignment="natural" minimumFontSize="17" translatesAutoresizingMaskIntoConstraints="NO" id="9s1-hE-q0X" customClass="FloatingTF" customModule="Joysale" customModuleProvider="target">
+                                            <rect key="frame" x="0.0" y="22.5" width="374" height="35"/>
+                                            <constraints>
+                                                <constraint firstAttribute="height" constant="35" id="4ck-WC-QOs"/>
+                                            </constraints>
+                                            <fontDescription key="fontDescription" name="ProximaNova-Regular" family="Proxima Nova" pointSize="17"/>
+                                            <textInputTraits key="textInputTraits"/>
+                                            <connections>
+                                                <outlet property="delegate" destination="-1" id="sEJ-hZ-jnb"/>
+                                            </connections>
+                                        </textField>
+                                        <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="4Dr-1I-3WR">
+                                            <rect key="frame" x="0.0" y="59.5" width="374" height="0.5"/>
+                                            <color key="backgroundColor" name="linegraycolor"/>
+                                            <constraints>
+                                                <constraint firstAttribute="height" constant="0.5" id="SeU-gk-r6e"/>
+                                            </constraints>
+                                        </view>
+                                        <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Label" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="JwG-uo-bhG">
+                                            <rect key="frame" x="0.0" y="62" width="374" height="20.5"/>
+                                            <fontDescription key="fontDescription" type="system" pointSize="17"/>
+                                            <nil key="textColor"/>
+                                            <nil key="highlightedColor"/>
+                                        </label>
+                                    </subviews>
+                                </stackView>
+                                <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" spacing="2" translatesAutoresizingMaskIntoConstraints="NO" id="lxY-tC-wvu">
+                                    <rect key="frame" x="0.0" y="165" width="374" height="82.5"/>
+                                    <subviews>
+                                        <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Label" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="t1c-X8-oep">
+                                            <rect key="frame" x="0.0" y="0.0" width="374" height="20.5"/>
+                                            <fontDescription key="fontDescription" type="system" pointSize="17"/>
+                                            <nil key="textColor"/>
+                                            <nil key="highlightedColor"/>
+                                        </label>
+                                        <textField opaque="NO" tag="1" contentMode="scaleToFill" contentHorizontalAlignment="left" contentVerticalAlignment="center" textAlignment="natural" minimumFontSize="17" translatesAutoresizingMaskIntoConstraints="NO" id="TIg-xm-J7u" customClass="FloatingTF" customModule="Joysale" customModuleProvider="target">
+                                            <rect key="frame" x="0.0" y="22.5" width="374" height="35"/>
+                                            <constraints>
+                                                <constraint firstAttribute="height" constant="35" id="ngR-Hj-N2w"/>
+                                            </constraints>
+                                            <fontDescription key="fontDescription" type="system" pointSize="14"/>
+                                            <textInputTraits key="textInputTraits"/>
+                                            <connections>
+                                                <outlet property="delegate" destination="-1" id="RJn-kq-BRp"/>
+                                            </connections>
+                                        </textField>
+                                        <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="dNC-Zv-B9F">
+                                            <rect key="frame" x="0.0" y="59.5" width="374" height="0.5"/>
+                                            <color key="backgroundColor" name="linegraycolor"/>
+                                            <constraints>
+                                                <constraint firstAttribute="height" constant="0.5" id="dsx-HT-xlO"/>
+                                            </constraints>
+                                        </view>
+                                        <label opaque="NO" userInteractionEnabled="NO" tag="1" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Label" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="B9T-u9-Srp">
+                                            <rect key="frame" x="0.0" y="62" width="374" height="20.5"/>
+                                            <fontDescription key="fontDescription" type="system" pointSize="17"/>
+                                            <nil key="textColor"/>
+                                            <nil key="highlightedColor"/>
+                                        </label>
+                                    </subviews>
+                                </stackView>
+                                <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" spacing="2" translatesAutoresizingMaskIntoConstraints="NO" id="qVM-QK-1Aq">
+                                    <rect key="frame" x="0.0" y="262.5" width="374" height="82.5"/>
+                                    <subviews>
+                                        <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Label" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="Jou-gi-n1k">
+                                            <rect key="frame" x="0.0" y="0.0" width="374" height="20.5"/>
+                                            <fontDescription key="fontDescription" type="system" pointSize="17"/>
+                                            <nil key="textColor"/>
+                                            <nil key="highlightedColor"/>
+                                        </label>
+                                        <textField opaque="NO" tag="2" contentMode="scaleToFill" contentHorizontalAlignment="left" contentVerticalAlignment="center" textAlignment="natural" minimumFontSize="17" translatesAutoresizingMaskIntoConstraints="NO" id="Gx5-BA-fcq" customClass="FloatingTF" customModule="Joysale" customModuleProvider="target">
+                                            <rect key="frame" x="0.0" y="22.5" width="374" height="35"/>
+                                            <constraints>
+                                                <constraint firstAttribute="height" constant="35" id="e9p-O8-PjX"/>
+                                            </constraints>
+                                            <fontDescription key="fontDescription" name="ProximaNova-Regular" family="Proxima Nova" pointSize="17"/>
+                                            <textInputTraits key="textInputTraits"/>
+                                            <connections>
+                                                <outlet property="delegate" destination="-1" id="eMq-W7-JP7"/>
+                                            </connections>
+                                        </textField>
+                                        <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="6B2-pP-eyk">
+                                            <rect key="frame" x="0.0" y="59.5" width="374" height="0.5"/>
+                                            <color key="backgroundColor" name="linegraycolor"/>
+                                            <constraints>
+                                                <constraint firstAttribute="height" constant="0.5" id="b5H-Vq-Asl"/>
+                                            </constraints>
+                                        </view>
+                                        <label opaque="NO" userInteractionEnabled="NO" tag="2" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Label" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="clj-10-9zZ">
+                                            <rect key="frame" x="0.0" y="62" width="374" height="20.5"/>
+                                            <fontDescription key="fontDescription" type="system" pointSize="17"/>
+                                            <nil key="textColor"/>
+                                            <nil key="highlightedColor"/>
+                                        </label>
+                                    </subviews>
+                                </stackView>
+                                <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" spacing="2" translatesAutoresizingMaskIntoConstraints="NO" id="zzz-Fl-3tg">
+                                    <rect key="frame" x="0.0" y="360" width="374" height="82.5"/>
+                                    <subviews>
+                                        <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Label" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="1vX-aG-DPa">
+                                            <rect key="frame" x="0.0" y="0.0" width="374" height="20.5"/>
+                                            <fontDescription key="fontDescription" type="system" pointSize="17"/>
+                                            <nil key="textColor"/>
+                                            <nil key="highlightedColor"/>
+                                        </label>
+                                        <textField opaque="NO" tag="5" contentMode="scaleToFill" contentHorizontalAlignment="left" contentVerticalAlignment="center" textAlignment="natural" minimumFontSize="17" translatesAutoresizingMaskIntoConstraints="NO" id="LQf-B2-6Bs" customClass="FloatingTF" customModule="Joysale" customModuleProvider="target">
+                                            <rect key="frame" x="0.0" y="22.5" width="374" height="35"/>
+                                            <constraints>
+                                                <constraint firstAttribute="height" constant="35" id="T4Q-Xw-Qu1"/>
+                                            </constraints>
+                                            <fontDescription key="fontDescription" name="ProximaNova-Regular" family="Proxima Nova" pointSize="17"/>
+                                            <textInputTraits key="textInputTraits"/>
+                                            <connections>
+                                                <outlet property="delegate" destination="-1" id="tZh-5B-bnH"/>
+                                            </connections>
+                                        </textField>
+                                        <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="2Ey-aA-4t3">
+                                            <rect key="frame" x="0.0" y="59.5" width="374" height="0.5"/>
+                                            <color key="backgroundColor" name="linegraycolor"/>
+                                            <constraints>
+                                                <constraint firstAttribute="height" constant="0.5" id="djs-uj-G9C"/>
+                                            </constraints>
+                                        </view>
+                                        <label opaque="NO" userInteractionEnabled="NO" tag="5" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Label" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="Vcl-Re-ENM">
+                                            <rect key="frame" x="0.0" y="62" width="374" height="20.5"/>
+                                            <fontDescription key="fontDescription" type="system" pointSize="17"/>
+                                            <nil key="textColor"/>
+                                            <nil key="highlightedColor"/>
+                                        </label>
+                                    </subviews>
+                                </stackView>
+                                <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" spacing="2" translatesAutoresizingMaskIntoConstraints="NO" id="D38-OU-74s">
+                                    <rect key="frame" x="0.0" y="457.5" width="374" height="82.5"/>
+                                    <subviews>
+                                        <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Label" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="YXe-je-EBj">
+                                            <rect key="frame" x="0.0" y="0.0" width="374" height="20.5"/>
+                                            <fontDescription key="fontDescription" type="system" pointSize="17"/>
+                                            <nil key="textColor"/>
+                                            <nil key="highlightedColor"/>
+                                        </label>
+                                        <textField opaque="NO" tag="3" contentMode="scaleToFill" contentHorizontalAlignment="left" contentVerticalAlignment="center" textAlignment="natural" minimumFontSize="17" translatesAutoresizingMaskIntoConstraints="NO" id="Kec-Pc-WAU" customClass="FloatingTF" customModule="Joysale" customModuleProvider="target">
+                                            <rect key="frame" x="0.0" y="22.5" width="374" height="35"/>
+                                            <constraints>
+                                                <constraint firstAttribute="height" constant="35" id="FZh-15-9Yh"/>
+                                            </constraints>
+                                            <fontDescription key="fontDescription" name="ProximaNova-Regular" family="Proxima Nova" pointSize="17"/>
+                                            <textInputTraits key="textInputTraits" secureTextEntry="YES"/>
+                                            <connections>
+                                                <outlet property="delegate" destination="-1" id="1YD-yY-5oE"/>
+                                            </connections>
+                                        </textField>
+                                        <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="MRR-0x-GVk">
+                                            <rect key="frame" x="0.0" y="59.5" width="374" height="0.5"/>
+                                            <color key="backgroundColor" name="linegraycolor"/>
+                                            <constraints>
+                                                <constraint firstAttribute="height" constant="0.5" id="yad-kM-1ht"/>
+                                            </constraints>
+                                        </view>
+                                        <label opaque="NO" userInteractionEnabled="NO" tag="3" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Label" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="5L9-Na-HGw">
+                                            <rect key="frame" x="0.0" y="62" width="374" height="20.5"/>
+                                            <fontDescription key="fontDescription" type="system" pointSize="17"/>
+                                            <nil key="textColor"/>
+                                            <nil key="highlightedColor"/>
+                                        </label>
+                                    </subviews>
+                                </stackView>
+                                <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" spacing="2" translatesAutoresizingMaskIntoConstraints="NO" id="USt-9h-2ad">
+                                    <rect key="frame" x="0.0" y="555" width="374" height="82.5"/>
+                                    <subviews>
+                                        <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Label" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="s3i-4F-zkW">
+                                            <rect key="frame" x="0.0" y="0.0" width="374" height="20.5"/>
+                                            <fontDescription key="fontDescription" type="system" pointSize="17"/>
+                                            <nil key="textColor"/>
+                                            <nil key="highlightedColor"/>
+                                        </label>
+                                        <textField opaque="NO" tag="4" contentMode="scaleToFill" contentHorizontalAlignment="left" contentVerticalAlignment="center" textAlignment="natural" minimumFontSize="17" translatesAutoresizingMaskIntoConstraints="NO" id="Kht-Wq-DEj" customClass="FloatingTF" customModule="Joysale" customModuleProvider="target">
+                                            <rect key="frame" x="0.0" y="22.5" width="374" height="35"/>
+                                            <constraints>
+                                                <constraint firstAttribute="height" constant="35" id="gMU-OI-B34"/>
+                                            </constraints>
+                                            <fontDescription key="fontDescription" name="ProximaNova-Regular" family="Proxima Nova" pointSize="17"/>
+                                            <textInputTraits key="textInputTraits" secureTextEntry="YES"/>
+                                            <connections>
+                                                <outlet property="delegate" destination="-1" id="vej-3d-6T9"/>
+                                            </connections>
+                                        </textField>
+                                        <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="MaO-oZ-40g">
+                                            <rect key="frame" x="0.0" y="59.5" width="374" height="0.5"/>
+                                            <color key="backgroundColor" name="linegraycolor"/>
+                                            <constraints>
+                                                <constraint firstAttribute="height" constant="0.5" id="Cb8-Si-fNj"/>
+                                            </constraints>
+                                        </view>
+                                        <label opaque="NO" userInteractionEnabled="NO" tag="4" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Label" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="TPJ-Ix-dvr">
+                                            <rect key="frame" x="0.0" y="62" width="374" height="20.5"/>
+                                            <fontDescription key="fontDescription" type="system" pointSize="17"/>
+                                            <nil key="textColor"/>
+                                            <nil key="highlightedColor"/>
+                                        </label>
+                                    </subviews>
+                                </stackView>
+                                <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="puF-GR-PjJ">
+                                    <rect key="frame" x="0.0" y="652.5" width="374" height="45"/>
+                                    <color key="backgroundColor" name="AppThemeColor"/>
+                                    <constraints>
+                                        <constraint firstAttribute="height" constant="45" id="Me6-Lf-W6c"/>
+                                    </constraints>
+                                    <state key="normal" title="Button"/>
+                                    <connections>
+                                        <action selector="authenticationButtonAct:" destination="-1" eventType="touchUpInside" id="xkp-Tj-DgK"/>
+                                    </connections>
+                                </button>
+                                <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="QwB-J4-g3L">
+                                    <rect key="frame" x="0.0" y="712.5" width="374" height="45"/>
+                                    <constraints>
+                                        <constraint firstAttribute="height" constant="45" id="CCp-z2-mKP"/>
+                                    </constraints>
+                                    <state key="normal" title="Button"/>
+                                    <connections>
+                                        <action selector="authenticationButtonAct:" destination="-1" eventType="touchUpInside" id="K5o-IU-IWT"/>
+                                    </connections>
+                                </button>
+                            </subviews>
+                        </stackView>
+                    </subviews>
+                    <constraints>
+                        <constraint firstItem="lMX-EQ-bWh" firstAttribute="leading" secondItem="10G-4n-Osl" secondAttribute="leading" constant="20" id="CdA-wx-CXo"/>
+                        <constraint firstAttribute="trailing" secondItem="lMX-EQ-bWh" secondAttribute="trailing" constant="20" id="JE4-CS-EO6"/>
+                        <constraint firstItem="lMX-EQ-bWh" firstAttribute="top" secondItem="10G-4n-Osl" secondAttribute="top" constant="15" id="hDl-mg-2Jk"/>
+                        <constraint firstItem="lMX-EQ-bWh" firstAttribute="centerX" secondItem="10G-4n-Osl" secondAttribute="centerX" id="t0O-qO-U82"/>
+                        <constraint firstAttribute="bottom" secondItem="lMX-EQ-bWh" secondAttribute="bottom" constant="20" id="yn3-Xp-tvv"/>
+                    </constraints>
+                    <viewLayoutGuide key="contentLayoutGuide" id="gXN-3E-Wcu"/>
+                    <viewLayoutGuide key="frameLayoutGuide" id="53b-fx-y7C"/>
+                </scrollView>
+            </subviews>
+            <viewLayoutGuide key="safeArea" id="fnl-2z-Ty3"/>
+            <color key="backgroundColor" red="1" green="1" blue="1" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+            <constraints>
+                <constraint firstItem="fnl-2z-Ty3" firstAttribute="trailing" secondItem="10G-4n-Osl" secondAttribute="trailing" id="1m6-Ju-Kez"/>
+                <constraint firstItem="dnK-HO-CTn" firstAttribute="top" secondItem="fnl-2z-Ty3" secondAttribute="top" constant="10" id="9GY-cp-XXz"/>
+                <constraint firstItem="10G-4n-Osl" firstAttribute="width" secondItem="i5M-Pr-FkT" secondAttribute="width" id="Mpf-8k-Kgc"/>
+                <constraint firstItem="dnK-HO-CTn" firstAttribute="leading" secondItem="fnl-2z-Ty3" secondAttribute="leading" constant="10" id="ZSD-ph-8Op"/>
+                <constraint firstItem="10G-4n-Osl" firstAttribute="leading" secondItem="fnl-2z-Ty3" secondAttribute="leading" id="aBa-2t-C01"/>
+                <constraint firstItem="10G-4n-Osl" firstAttribute="top" secondItem="dnK-HO-CTn" secondAttribute="bottom" constant="10" id="fnC-Fo-CNv"/>
+                <constraint firstItem="10G-4n-Osl" firstAttribute="bottom" secondItem="fnl-2z-Ty3" secondAttribute="bottom" constant="5" id="gy5-jx-1Lf"/>
+            </constraints>
+            <point key="canvasLocation" x="139" y="101"/>
+        </view>
+    </objects>
+    <resources>
+        <image name="detail_back" width="13.5" height="24"/>
+        <namedColor name="AppThemeColor">
+            <color red="0.89411764705882357" green="0.0" blue="0.27450980392156865" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </namedColor>
+        <namedColor name="appblackcolor">
+            <color red="0.28999999165534973" green="0.28999999165534973" blue="0.28999999165534973" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </namedColor>
+        <namedColor name="linegraycolor">
+            <color red="0.60000002384185791" green="0.63099998235702515" blue="0.6589999794960022" alpha="0.30000001192092896" colorSpace="custom" customColorSpace="sRGB"/>
+        </namedColor>
+    </resources>
+</document>

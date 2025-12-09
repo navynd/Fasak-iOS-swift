@@ -1,0 +1,51 @@
+//
+//  HomeViewModel.swift
+//  Joysale_Swift
+//
+//  Created by Hitasoft on 12/06/20.
+//  Copyright © 2020 Hitasoft. All rights reserved.
+//
+
+import Foundation
+
+class HomeViewModel {
+    
+    var getItemModel: GetItemsModel?
+    
+    public func getItems(type: String,price: String,search_key: String,category_id: String,subcategory_id:String, user_id:String,item_id:String,seller_id:String,sorting_id: String,offset: String,limit: String,posted_within: String, distance: String,distance_type:String,lang_type:String, filters:String, product_condition:String,child_category_id: String,lon: String, lat:String,search_type: String, promotionTags: String = "", onSuccess success: @escaping (Bool) -> Void, onFailure failure: @escaping (String) -> Void) {
+
+        var parameter: [String: Any] = ["type":type, "price":price, "search_key": search_key, "category_id": category_id, "subcategory_id": (subcategory_id == "viewall" ? "" : subcategory_id), "user_id":user_id, "item_id": item_id, "seller_id": seller_id, "sorting_id": sorting_id, "offset": offset, "limit": limit, "posted_within": posted_within, "distance": distance, "distance_type": distance_type, "lang_type": lang_type, "filters": filters, "product_condition": product_condition, "child_category_id": (child_category_id == "viewall" ? "" : child_category_id), "lat": lat, "lon": lon, "search_type": search_type]
+        if promotionTags != "" {
+            parameter["ads"] = promotionTags
+        }
+    
+        CallParsingFunction().postDataCall(subURl: GET_ITEMS_URL, params: parameter, onSuccess: { (response) in
+            print(response)
+            let rootClass = GetItemsModel.init(fromJson: response)
+            self.getItemModel = rootClass
+            success(self.getItemModel?.status ?? false)
+        }) { (error) in
+            failure(error?.localizedDescription ?? "")
+        }
+    }
+    
+    public func getBanners(lat: String, lon: String, user_id: String, onSuccess success: @escaping ([BannerDatumModel], String) -> Void, onFailure failure: @escaping (String) -> Void) {
+        let parameter: [String: Any] = ["lat": lat, "lon": lon, "user_id": user_id]
+        CallParsingFunction().postDataCall(subURl: FINDUSER_BANNER, params: parameter, onSuccess: { (response) in
+            print("Banner Response: \(response)")
+            let status = response["status"].stringValue
+            let bannerStatus = response["banner"].stringValue
+            var banners = [BannerDatumModel]()
+            if status == "true" {
+                let bannerDataArray = response["bannerData"].arrayValue
+                for bannerDataJson in bannerDataArray{
+                    let value = BannerDatumModel(fromJson: bannerDataJson)
+                    banners.append(value)
+                }
+            }
+            success(banners, bannerStatus)
+        }) { (error) in
+            failure(error?.localizedDescription ?? "")
+        }
+    }
+}
