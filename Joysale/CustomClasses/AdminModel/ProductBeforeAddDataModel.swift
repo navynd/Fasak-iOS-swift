@@ -224,6 +224,7 @@ class ProductFilterModel {
     var id : String!
     var label : String!
     var type : String!
+    var selection : String = "single"
     var minValue : String!
     var maxValue : String!
     var values : [ProductValueModel]!
@@ -237,6 +238,8 @@ class ProductFilterModel {
         id = json["id"].stringValue
         label = json["label"].stringValue
         type = json["type"].stringValue
+        let rawSelection = json["selection"].stringValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        selection = rawSelection.isEmpty ? "single" : rawSelection
         minValue = json["min_value"].stringValue
         maxValue = json["max_value"].stringValue
         values = [ProductValueModel]()

@@ -15,16 +15,16 @@ let BUNDLE_NAME = "fasak.com"
 let API_USER_NAME = "joySale"
 let API_PASSWORD = "0RWK9XM8"
 
-let GOOGLE_API_KEY = "AIzaSyC8dhJFT2AiqlHnFpZZM19QQbIQjkHO8e0"
-let GOOGLE_MAP_API_KEY = "AIzaSyC8dhJFT2AiqlHnFpZZM19QQbIQjkHO8e0"
-let GOOGLE_MANUAL_API_KEY = "AIzaSyC8dhJFT2AiqlHnFpZZM19QQbIQjkHO8e0"
-let GOOGLE_TRANSLATE_API_KEY = "AIzaSyC8dhJFT2AiqlHnFpZZM19QQbIQjkHO8e0o"
-let GOOGLE_TRANSLATE_API_KEY1 = "AIzaSyC8dhJFT2AiqlHnFpZZM19QQbIQjkHO8e0"
-//
-//let GOOGLE_MAP_API_KEY = "AIzaSyBwgknRJiqNR7SHEY2j68RVsMy5OOgU70I"
-//let GOOGLE_MANUAL_API_KEY = "AIzaSyClxxs6KTa1rWdYhfakDRh6yiSPn_sUk-k"
-//let GOOGLE_TRANSLATE_API_KEY = "AIzaSyAcLN3iArCxK--jhLojAFNRtK6G56sO6Bo"
-//let GOOGLE_TRANSLATE_API_KEY1 = "AIzaSyBfR_JcDLsiN_BgYovOsDa0l2GMBHBQNeo"
+// Google API keys are populated dynamically from Admin Panel only when Google Maps/Places is enabled (Option 2).
+var GOOGLE_API_KEY = ""
+var GOOGLE_MAP_API_KEY = ""
+var GOOGLE_MANUAL_API_KEY = ""
+var GOOGLE_TRANSLATE_API_KEY = ""
+var GOOGLE_TRANSLATE_API_KEY1 = ""
+
+// Custom IP Location API base URL (Option 1 / Option 2 primary lookup)
+var CUSTOM_LOCATION_API_URL = ""
+var GOOGLE_PLACES_SDK_INITIALIZED = false
 
 let GOOGLE_CLIENT_KEY = "175672440036-bl8uinmragl225e8kp8nl4qingjk6kqg.apps.googleusercontent.com"
 let GOOGLE_URL = "https://maps.google.com/maps/api/geocode/json?sensor=false"
@@ -193,3 +193,24 @@ let BILLING_ADDRESS_URL = "billingaddress" // Assuming this is the endpoint base
 let UPDATE_BILLING_ADDRESS_URL = "updatebillingaddress"
 let STATE_LIST_URL = "statelist"
 let SEND_INVOICE_URL = "sendinvoiceformat"
+
+// Location API (Android LocationActivity parity)
+let LOC_SEARCH_URL = "search"
+let LOC_COUNTRIES_URL = "countries"
+let LOC_STATES_URL = "states"
+let LOC_CITIES_URL = "cities"
+let LOC_CHILDREN_URL = "children"
+let LOC_CHILDREN_SITE_URL = BASE_URL + "site/get-country-locations"
+
+// Promotion, Subscription & Unified Payment API
+let RAZOR_PROMOTION_URL = "razorpromotion"
+let RAZOR_SUBSCRIPTION_URL = "razorsubscription"
+let PAYU_PROMOTION_URL = "payupromotion"
+let PAYU_SUBSCRIPTION_URL = "payusubscription"
+let REQUEST_PAYMENT_URL = "requestpayment"
+let GET_INVOICE_NUMBER_URL = "get_invoicenumber"
+
+// VerifyKit & Phone Auth API
+let VERIFYKIT_URL = "verifykit"
+let PHONE_LOGIN_URL = "phonelogin"
+let CHECK_MOBILE_URL = "checkmobile"

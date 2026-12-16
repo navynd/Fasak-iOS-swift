@@ -7,8 +7,76 @@
 //
 
 import Foundation
+import UIKit
 import SwiftyJSON
 import Alamofire
+import GoogleMobileAds
+
+/// Shared helper to preload and present Google AdMob Interstitial ads without retry loops.
+final class InterstitialAdManager: NSObject, GADFullScreenContentDelegate {
+    static let shared = InterstitialAdManager()
+    private var interstitialAd: GADInterstitialAd?
+    private var isLoading = false
+
+    func preload(unitID: String? = nil) {
+        let adUnit = (unitID?.isEmpty == false) ? unitID! : INTERESTITIAL_KEY
+        guard !adUnit.isEmpty, !isLoading, interstitialAd == nil else { return }
+        isLoading = true
+        GADInterstitialAd.load(withAdUnitID: adUnit, request: GADRequest()) { [weak self] ad, error in
+            guard let self = self else { return }
+            self.isLoading = false
+            if let error = error {
+                print("Interstitial preload failed: \(error.localizedDescription)")
+                return
+            }
+            self.interstitialAd = ad
+            self.interstitialAd?.fullScreenContentDelegate = self
+        }
+    }
+
+    func presentIfEnabled(from viewController: UIViewController?, unitID: String? = nil, featureEnabled: Bool = true) {
+        let admin = ADMIN_VIEW_MODEL.adminModel?.result
+        let globallyEnabled = (admin?.industrialAdsEnabled ?? false) ||
+            ((admin?.adsenseEnable ?? 0) == 1) ||
+            ((admin?.googleAds ?? "").lowercased() == "enable") ||
+            !(admin?.interestitialKeyIos ?? "").isEmpty
+        guard featureEnabled && globallyEnabled else { return }
+
+        let adUnit = (unitID?.isEmpty == false) ? unitID! : INTERESTITIAL_KEY
+        guard !adUnit.isEmpty, let hostVC = viewController else { return }
+
+        if let readyAd = interstitialAd {
+            interstitialAd = nil
+            readyAd.fullScreenContentDelegate = self
+            readyAd.present(fromRootViewController: hostVC)
+            preload(unitID: adUnit)
+            return
+        }
+
+        guard !isLoading else { return }
+        isLoading = true
+        GADInterstitialAd.load(withAdUnitID: adUnit, request: GADRequest()) { [weak self, weak hostVC] ad, error in
+            guard let self = self else { return }
+            self.isLoading = false
+            guard let ad = ad, error == nil, let presenter = hostVC, presenter.viewIfLoaded?.window != nil else {
+                return
+            }
+            ad.fullScreenContentDelegate = self
+            ad.present(fromRootViewController: presenter)
+            self.preload(unitID: adUnit)
+        }
+    }
+
+    func adDidDismissFullScreenContent(_ ad: GADFullScreenPresentingAd) {
+        interstitialAd = nil
+        preload()
+    }
+
+    func ad(_ ad: GADFullScreenPresentingAd, didFailToPresentFullScreenContentWithError error: Error) {
+        interstitialAd = nil
+        print("Interstitial failed to present: \(error.localizedDescription)")
+    }
+}
 
 class AdminViewModel {
     
@@ -39,10 +107,31 @@ class AdminViewModel {
                 PAID_BANNER_FLAG = ((self.adminModel?.result.paidBanner ?? "") == "disable") ? false : true
                 EXCHANGE_MODEL_FLAG = ((self.adminModel?.result.exchange ?? "") == "disable") ? false : true
 //                chatURL = (self.adminModel?.result.socketUrl ?? "")
-                BANNNER_ID = (self.adminModel?.result.googleAdsIos ?? "")
-                INTERESTITIAL_KEY = (self.adminModel?.result.interestitialKeyIos ?? "")
-                MAPBOXACCESSTOKEN = (self.adminModel?.result.mapboxToken ?? "")
-                APP_RTC_URL = (self.adminModel?.result.apprtcUrl ?? "")
+                let result = self.adminModel?.result
+                let bannerUnit = (result?.admobBannerId.isEmpty == false) ? (result?.admobBannerId ?? "") : (result?.googleAdsIos ?? "")
+                let interstitialUnit = (result?.googleInterstitialAds.isEmpty == false) ? (result?.googleInterstitialAds ?? "") : (result?.interestitialKeyIos ?? "")
+                BANNNER_ID = bannerUnit
+                INTERESTITIAL_KEY = interstitialUnit
+                InterstitialAdManager.shared.preload(unitID: interstitialUnit)
+                MAPBOXACCESSTOKEN = (result?.mapboxToken ?? "")
+                APP_RTC_URL = (result?.apprtcUrl ?? "")
+                if let customLocUrl = result?.customLocationApiUrl, !customLocUrl.isEmpty {
+                    CUSTOM_LOCATION_API_URL = customLocUrl
+                }
+                // Only hydrate Google Maps keys when Option 2 (or non-1) is enabled
+                if (result?.locationApiType ?? 1) != 1 {
+                    let adminMapKey = result?.googlemapKey ?? ""
+                    if adminMapKey.hasPrefix("AIza") {
+                        GOOGLE_API_KEY = adminMapKey
+                        GOOGLE_MAP_API_KEY = adminMapKey
+                        GOOGLE_MANUAL_API_KEY = adminMapKey
+                    }
+                    self.delegate.configureGoogleMapsIfAllowed()
+                } else {
+                    GOOGLE_API_KEY = ""
+                    GOOGLE_MAP_API_KEY = ""
+                    GOOGLE_MANUAL_API_KEY = ""
+                }
             }
             if rootClass.status {
                 if rootClass.result.siteMaintenance == "enable" {
@@ -160,6 +249,10 @@ class AdminViewModel {
     }
    
     public func loadLocationData(address: String, onSuccess success: @escaping (JSON) -> Void, onFailure failure: @escaping (String) -> Void) {
+        guard (self.adminModel?.result.locationApiType ?? 1) != 1, !GOOGLE_MANUAL_API_KEY.isEmpty else {
+            failure("Google Geocoding disabled in Option 1 (Own Data API)")
+            return
+        }
         let parameter: [String: Any] = ["address": address, "key": GOOGLE_MANUAL_API_KEY]
         CallParsingFunction().getDataCall(subURl: GOOGLE_URL, params: parameter, onSuccess: { (response) in
             print(response)

@@ -205,10 +205,16 @@ class ChatSubTableViewCell: UITableViewCell, UITextViewDelegate {
          loadOfferValue()
          self.timeLabel.text = Utility.shared.timeStampWithDateFormat(timeStamp: "\(chatModel.message.chatTime ?? 0)", dateFormat: "hh:mm a")
          self.imageTimeLabel.text = self.timeLabel.text!
-         self.listImageView.sd_setImage(with: URL(string: chatModel.itemImage ?? "")) { (image, error, cache, url) in
-             if error != nil {
-                 self.listImageView.image = #imageLiteral(resourceName: "applogo")
+         self.listImageView.sd_cancelCurrentImageLoad()
+         self.listImageView.image = nil
+         if let imgUrlStr = chatModel.itemImage, !imgUrlStr.isEmpty, let url = URL(string: imgUrlStr) {
+             self.listImageView.sd_setImage(with: url, placeholderImage: #imageLiteral(resourceName: "applogo")) { (image, error, cache, url) in
+                 if error != nil {
+                     self.listImageView.image = #imageLiteral(resourceName: "applogo")
+                 }
              }
+         } else {
+             self.listImageView.image = #imageLiteral(resourceName: "applogo")
          }
          if self.widthConst != nil {
              self.widthConst.isActive = true

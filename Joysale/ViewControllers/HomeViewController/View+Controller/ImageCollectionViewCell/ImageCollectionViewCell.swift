@@ -71,7 +71,11 @@ class ImageCollectionViewCell: UICollectionViewCell {
         
         // Status badge (Urgent/Ad/Sold/Expired)
         if itemData.itemStatus == "onsale" {
-            if itemData.promotionType != "Normal" && PROMOTION_FLAG {
+            if itemData.itemApprove == "0" {
+                self.statusButton.setTitle(getLanguage["Product is waiting for admin Approval"] ?? "Waiting for approval", for: .normal)
+                self.statusButton.setBackgroundColor(color: UIColor(named: "UrgentColor") ?? .orange, forState: .normal)
+            }
+            else if itemData.promotionType != "Normal" && PROMOTION_FLAG {
                 if itemData.promotionType == "Urgent" {
                     self.statusButton.setTitle(getLanguage["urgent"] ?? "", for: .normal)
                     self.statusButton.setBackgroundColor(color: UIColor(named: "UrgentColor") ?? .white, forState: .normal)
@@ -95,6 +99,10 @@ class ImageCollectionViewCell: UICollectionViewCell {
             self.statusButton.setTitle(getLanguage["expired"] ?? "", for: .normal)
             self.statusButton.setBackgroundColor(color: UIColor.black, forState: .normal)
         }
+        else if itemData.itemStatus.lowercased() == "blocked" {
+            self.statusButton.setTitle("Ad Blocked", for: .normal)
+            self.statusButton.setBackgroundColor(color: UIColor.systemRed, forState: .normal)
+        }
         
         // Price with comma formatting (matching Objective-C)
         if Float(itemData.price ?? "0") != 0 {
@@ -108,8 +116,10 @@ class ImageCollectionViewCell: UICollectionViewCell {
             self.priceLabel.textColor = UIColor(named: "AppRedcolur") ?? .red
         }
         
-        // Posted time with hide_date logic
-        if itemData.hideDate == "true" {
+        // Posted time with hide_date and admin posted_time_enable logic
+        let hideForSort = (FILTER_DATA.getSortID() == "6")
+        let postedTimeEnabled = ADMIN_VIEW_MODEL.adminModel?.result.postedTimeEnable ?? true
+        if itemData.hideDate == "true" || !postedTimeEnabled || hideForSort {
             self.dateButton.isHidden = true
         } else {
             self.dateButton.isHidden = false

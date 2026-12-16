@@ -22,6 +22,7 @@ class AddProductViewController: UIViewController, customLocationDelegate {
     var removeArray = [AddProductImageModel]()
     var viewModel = AddProductViewModel()
     var isEditFlag = false
+    private var isSubmitting = false
     var itemModel: ItemModel?
     var filterData = [ProductFilterModel]()
     let dropDown = DropDown()
@@ -125,7 +126,9 @@ class AddProductViewController: UIViewController, customLocationDelegate {
         }
     }
     func loadFilterData() {
-        // Get Category Filter Array & UPDATE Product condition
+        // Always rebuild filters cleanly for the active category/subcategory/childcategory
+        self.filterData.removeAll()
+        self.selectedCategory = nil
         if ADD_EDIT_ITEM_MODEL.category != "", let category = ADMIN_VIEW_MODEL.productBeforeModel?.result.category.filter({$0.categoryId == (ADD_EDIT_ITEM_MODEL.category)}).first {
             filterData = category.filters
             if ADD_EDIT_ITEM_MODEL.subcategory != "", let subCategory = category.subcategory.filter({$0.subId == ADD_EDIT_ITEM_MODEL.subcategory}).first {
@@ -166,6 +169,8 @@ class AddProductViewController: UIViewController, customLocationDelegate {
         self.present(alert, animated: true, completion: nil)
     }
     @IBAction func postbuttonAct(_ sender: UIButton) {
+        guard !self.isSubmitting else { return }
+        self.view.endEditing(true)
         var message = ""
         var isValid = false
         let filterMessage = self.checkFilterData()
@@ -177,7 +182,7 @@ class AddProductViewController: UIViewController, customLocationDelegate {
         else if titleString == "" {
             message = "titlecannotblank"
         }
-        else if descString == "" && ADD_EDIT_ITEM_MODEL.item_des == "<br />" {
+        else if descString == "" || ADD_EDIT_ITEM_MODEL.item_des == "<br />" {
             message = "descriptioncannotblank"
         }
         else if !ADD_EDIT_ITEM_MODEL.giving_away && ADD_EDIT_ITEM_MODEL.price == "" {
@@ -213,6 +218,11 @@ class AddProductViewController: UIViewController, customLocationDelegate {
         }
         
         if isValid {
+            self.isSubmitting = true
+            self.activityLoader.startAnimating()
+            self.postButton.isEnabled = false
+            self.postButton.isUserInteractionEnabled = false
+            self.view.isUserInteractionEnabled = false
             let group = DispatchGroup()
             group.enter()
             if ADD_EDIT_ITEM_MODEL.country_id == "" {
@@ -252,48 +262,48 @@ class AddProductViewController: UIViewController, customLocationDelegate {
     
     func uploadImageToServer() {
         self.activityLoader.startAnimating()
+        self.postButton.isEnabled = false
         self.postButton.isUserInteractionEnabled = false
         self.view.isUserInteractionEnabled = false
         let group = DispatchGroup()
-        var status = true
+        var uploadFailed = false
         for index in 0..<imageArray.count {
+            let item = self.imageArray[index]
+            if item.isuploaded && !(item.imageUrl ?? "").isEmpty {
+                continue
+            }
             group.enter()
-            DispatchQueue.main.asyncAfter(deadline: .now()+2) {
-                if !self.imageArray[index].isuploaded {
-                    CallParsingFunction().uploadImage(url: UPLOAD_IMAGE_URL, type: "item", image: self.imageArray[index].image, onSuccess: { (success) in
-                        print("imageIndex: \(index)")
-                        
-                        if success["status"].boolValue == true {
-                            self.imageArray[index].imageUrl = success["Image","Name"].stringValue
-                            self.imageArray[index].isuploaded = true
-                        }
-                        else {
-                            status = success["status"].boolValue
-                        }
-                        group.leave()
-                    }) { (failure) in
-                        group.leave()
-                        self.view.isUserInteractionEnabled = true
-                        self.activityLoader.stopAnimating()
-                    }
+            CallParsingFunction().uploadImage(url: UPLOAD_IMAGE_URL, type: "item", image: item.image, onSuccess: { [weak self] (success) in
+                guard let self = self else { group.leave(); return }
+                print("imageIndex: \(index)")
+                let uploadedName = success["Image","Name"].stringValue
+                if success["status"].boolValue == true && !uploadedName.isEmpty {
+                    self.imageArray[index].imageUrl = uploadedName
+                    self.imageArray[index].isuploaded = true
                 }
                 else {
-                    group.leave()
+                    uploadFailed = true
                 }
+                group.leave()
+            }) { [weak self] (failure) in
+                guard let self = self else { group.leave(); return }
+                uploadFailed = true
+                group.leave()
             }
         }
         group.notify(queue: DispatchQueue.main) {
-            if status {
-                self.postProduct(self.imageArray.map({$0.imageUrl}))
+            let uploadedURLs = self.imageArray.compactMap { ($0.isuploaded && !($0.imageUrl ?? "").isEmpty) ? $0.imageUrl : nil }
+            if !uploadFailed && !uploadedURLs.isEmpty {
+                self.postProduct(uploadedURLs)
             }
             else {
+                self.isSubmitting = false
+                self.postButton.isEnabled = true
                 self.postButton.isUserInteractionEnabled = true
                 self.activityLoader.stopAnimating()
                 self.view.isUserInteractionEnabled = true
                 let alert = UIAlertController(title: nil, message: getLanguage["Image cannot be uploaded"] ?? "Image cannot be uploaded", preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "ok", style: .default, handler: { (UIAlertAction) in
-                    
-                }))
+                alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "ok", style: .default, handler: nil))
                 self.present(alert, animated: true, completion: nil)
             }
         }
@@ -333,18 +343,26 @@ class AddProductViewController: UIViewController, customLocationDelegate {
                     ADD_EDIT_ITEM_MODEL = AddEditViewModel()
                     self.navigationController?.pushViewController(pageObj, animated: true)
                 }
+                self.isSubmitting = false
                 self.view.isUserInteractionEnabled = true
+                self.postButton.isEnabled = true
                 self.postButton.isUserInteractionEnabled = true
+                self.activityLoader.stopAnimating()
             }
             else {
+                self.isSubmitting = false
                 let alert = UIAlertController(title: getLanguage["alert"] ?? "", message: self.viewModel.addModel?.message ?? "", preferredStyle: .alert)
                 alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "", style: .cancel, handler: nil))
                 self.present(alert, animated: true, completion: nil)
             }
+            self.isSubmitting = false
+            self.postButton.isEnabled = true
             self.postButton.isUserInteractionEnabled = true
             self.view.isUserInteractionEnabled = true
             self.activityLoader.stopAnimating()
         }) { (failure) in
+            self.isSubmitting = false
+            self.postButton.isEnabled = true
             self.postButton.isUserInteractionEnabled = true
             self.view.isUserInteractionEnabled = true
             self.activityLoader.stopAnimating()
@@ -707,7 +725,8 @@ extension AddProductViewController: CategoryDelegate {
         ADD_EDIT_ITEM_MODEL.subcategory = searchData.subcategory_id
         ADD_EDIT_ITEM_MODEL.child_category = searchData.child_category_id
         ADD_EDIT_ITEM_MODEL.filters = ""
-        self.tableView.reloadData()
+        self.updateFilterData = Utility.shared.filterStringToDict("")
+        self.loadFilterData()
     }
 }
 extension AddProductViewController: ProductConditionDelegate, AddProductDelegate {
@@ -721,35 +740,16 @@ extension AddProductViewController: ProductConditionDelegate, AddProductDelegate
         self.tableView.reloadData()
     }
     func loadAds() {
-   
-        interstitial = nil
-        let request = GADRequest()
-        GADInterstitialAd.load(withAdUnitID:INTERESTITIAL_KEY, request: request, completionHandler: { [self] ad, error in
-            if let error = error {
-                print("Failed to load interstitial ad with error: \(error.localizedDescription)")
-                return
-            }
-            interstitial = ad
-            interstitial?.fullScreenContentDelegate = self
-            DispatchQueue.main.asyncAfter(deadline: .now()+0.01) {
-                self.presentInterstitialAds()
-            }
-        }
+        let editInterstitialEnabled = (ADMIN_VIEW_MODEL.adminModel?.result.addProductInterstitialAds ?? "").lowercased() == "enable" ||
+            (ADMIN_VIEW_MODEL.adminModel?.result.industrialAdsEnabled ?? false)
+        InterstitialAdManager.shared.presentIfEnabled(
+            from: self.view.window?.rootViewController ?? self,
+            unitID: ADMIN_VIEW_MODEL.adminModel?.result.addProductInterstitialAdsKey,
+            featureEnabled: editInterstitialEnabled
         )
-        
     }
     func presentInterstitialAds() {
-
-        if interstitial != nil {
-            print("Ad was ready")
-            interstitial?.present(fromRootViewController: self.view.window?.rootViewController ?? self)
-          } else {
-            DispatchQueue.main.asyncAfter(deadline: .now()+0.2) {
-                self.presentInterstitialAds()
-            }
-            print("Ad wasn't ready")
-          }
-        
+        InterstitialAdManager.shared.presentIfEnabled(from: self.view.window?.rootViewController ?? self)
     }
     func didSelectAddImageButtonAct(_ isAdd: Bool, tag: Int) {
         self.loadAds()

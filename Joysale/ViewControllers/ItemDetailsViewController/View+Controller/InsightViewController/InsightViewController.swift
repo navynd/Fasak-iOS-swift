@@ -19,7 +19,7 @@ class InsightViewController: UIViewController {
     
     var viewModel = ItemDetailsViewModel()
     var itemData: ItemModel?
-    var selectedTag = 0
+    var selectedTag = 1
     var viewModelArray = [ViewsByYearModel]()
 
     override func viewDidLoad() {

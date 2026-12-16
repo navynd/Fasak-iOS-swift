@@ -15,8 +15,26 @@
   // MARK: - Location Feature Mode
   enum LocationFeatureMode {
       case googleMaps
+      case dummyMap
       case adSense(unitID: String)
       case staticImage(imageURL: String)
+  }
+
+  private struct ManualPlaceItem {
+      let name: String
+      let lat: String
+      let lon: String
+      let country: String
+      let state: String
+      let district: String
+      let level: String
+      let formatted: String
+      let matchHow: String
+
+      var isStrongMatch: Bool {
+          let mh = matchHow.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+          return mh != "fuzzy" && mh != "weak" && mh != "partial"
+      }
   }
   
   protocol customLocationDelegate {
@@ -52,7 +70,8 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
     var fetcher: GMSAutocompleteFetcher?
     var session_token = GMSAutocompleteSessionToken()
     var locationArray = NSMutableArray()
-    var placesClient: GMSPlacesClient!
+    var activePredictions = [GMSAutocompletePrediction]()
+    var placesClient: GMSPlacesClient?
     var SelectedCoordination = CLLocationCoordinate2D()
     let dropDown = DropDown()
     var viewType = ""
@@ -61,10 +80,39 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
     var getLocation = ""
     
     // Feature mode properties
-    var featureMode: LocationFeatureMode = .googleMaps
+    var featureMode: LocationFeatureMode = .dummyMap
     var redirectURL = ""
     var shouldAutoNavigateBack = false
     var adBannerView: GADBannerView?
+    
+    // Snapshot to preserve prior location if user cancels without selecting
+    private var hasClearedForEditing = false
+    private var initialLocationString = ""
+    private var initialCity = ""
+    private var initialState = ""
+    private var initialCountry = ""
+    private var initialCountryCode = ""
+    private var initialLat = ""
+    private var initialLong = ""
+    
+    // Manual hierarchical selection: Country -> State -> District -> Place
+    private enum ManualLevel: Int {
+        case country = 0
+        case state = 1
+        case district = 2
+        case place = 3
+    }
+    private var manualLevel: ManualLevel = .country
+    private var selectedManualCountry = ""
+    private var selectedManualState = ""
+    private var selectedManualDistrict = ""
+    private var manualItems: [ManualPlaceItem] = []
+    private var manualContainerView = UIView()
+    private var manualHeaderLabel = UILabel()
+    private var manualBackButton = UIButton(type: .system)
+    private var manualCollectionView: UICollectionView!
+    private var customSearchWorkItem: DispatchWorkItem?
+    private var customSuggestions: [ManualPlaceItem] = []
     
     // Location Data
     var city = ""
@@ -78,6 +126,12 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
       
     override func viewDidLoad() {
         super.viewDidLoad()
+        self.initialLocationString = self.locationString
+        self.initialLat = FILTER_DATA.lat ?? ""
+        self.initialLong = FILTER_DATA.long ?? ""
+        self.initialCity = FILTER_DATA.city ?? ""
+        self.initialState = FILTER_DATA.state ?? ""
+        self.initialCountry = FILTER_DATA.country ?? ""
         self.determineFeatureMode()
         self.configUI()
     }
@@ -85,25 +139,28 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
     // MARK: - Feature Mode Determination
     func determineFeatureMode() {
         guard let adminResult = ADMIN_VIEW_MODEL.adminModel?.result else {
-            // Default to Google Maps if no admin data
-            featureMode = .googleMaps
+            featureMode = .dummyMap
             return
         }
         
-        let googlemapValue = adminResult.googlemap ?? "enable"
+        let googlemapValue = (adminResult.googlemap ?? "").lowercased()
         let googlemapKey = adminResult.googlemapKey ?? ""
         self.redirectURL = adminResult.redirectUrl ?? ""
+        let isOption1 = (adminResult.locationApiType == 1)
         
-        switch googlemapValue.lowercased() {
+        switch googlemapValue {
         case "image":
             featureMode = .staticImage(imageURL: googlemapKey)
         case "adsense":
-            featureMode = .adSense(unitID: googlemapKey)
+            let adUnit = googlemapKey.hasPrefix("ca-app-pub-") ? googlemapKey : BANNNER_ID
+            featureMode = .adSense(unitID: adUnit)
+        case "enable", "map":
+            featureMode = (!isOption1 && GOOGLE_PLACES_SDK_INITIALIZED) ? .googleMaps : .dummyMap
         default:
-            featureMode = .googleMaps
+            featureMode = .dummyMap
         }
         
-        print("📍 Location Feature Mode: \(featureMode)")
+        print("📍 Location Feature Mode: \(featureMode), option1=\(isOption1)")
     }
     
     func configUI() {
@@ -147,6 +204,12 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
         self.searchView.layer.masksToBounds = false
         
         self.setupFeatureView()
+        self.setupManualSelectionView()
+        self.setupAutocompleteIfAllowed()
+        
+        if !self.locationString.isEmpty && self.locationString.lowercased() != "worldwide" && self.locationString.lowercased() != CURRENT_LOCATION.lowercased() {
+            self.searchTextField.text = self.locationString
+        }
         
         if #available(iOS 13.0, *) {
             NotificationCenter.default.addObserver(self, selector: #selector(willEnterForeground), name: UIScene.willEnterForegroundNotification, object: nil)
@@ -160,84 +223,112 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
         // Hide all containers initially
         self.adSenseContainerView.isHidden = true
         self.staticImageContainerView.isHidden = true
-        setupMapView()
+        self.mapView.isHidden = true
+        self.markerButton.isHidden = true
+        
         switch featureMode {
         case .googleMaps:
-            // Show map (current behavior)
             setupMapView()
+        case .dummyMap:
+            setupDummyMapView()
         case .adSense(let unitID):
-            // Show AdMob banner
             setupAdSenseView(unitID: unitID)
         case .staticImage(let imageURL):
-            // Show static image
             setupStaticImageView(imageURL: imageURL)
         }
     }
     
+    func setupDummyMapView() {
+        self.mapView.isHidden = true
+        self.markerButton.isHidden = true
+        self.adSenseContainerView.isHidden = true
+        self.staticImageContainerView.isHidden = false
+        self.clickImageView.isHidden = true
+        self.advertisingLabel.isHidden = true
+        self.adImageView.image = UIImage(named: "location") ?? UIImage(named: "applogo.png")
+        self.staticImageContainerView.backgroundColor = .white
+        self.staticImageContainerView.isUserInteractionEnabled = false
+    }
+    
     func setupMapView() {
-        // Original loadMapView logic
         self.loadMapView()
     }
     
     func setupAdSenseView(unitID: String) {
-        // Hide map elements
         self.mapView.isHidden = true
         self.markerButton.isHidden = true
-        
-        // Show AdSense container from XIB
-        self.adSenseContainerView.isHidden = false
         self.staticImageContainerView.isHidden = true
+        self.adSenseContainerView.isHidden = false
+        self.adSenseContainerView.backgroundColor = .white
         
         print("📱 AdSense Mode - Unit ID: \(unitID)")
         
-        // Create adaptive banner size
-        let frame = self.adSenseContainerView.frame
-        let adaptiveSize = GADCurrentOrientationAnchoredAdaptiveBannerAdSizeWithWidth(frame.width)
+        let frameWidth = max(self.adSenseContainerView.frame.width, UIScreen.main.bounds.width)
+        let adaptiveSize = GADCurrentOrientationAnchoredAdaptiveBannerAdSizeWithWidth(frameWidth)
         
-        // Create GADBannerView
+        self.adBannerView?.removeFromSuperview()
         self.adBannerView = GADBannerView(adSize: adaptiveSize)
         guard let adBannerView = self.adBannerView else { return }
         
         adBannerView.adUnitID = unitID
         adBannerView.rootViewController = self
+        adBannerView.layer.borderColor = UIColor.lightGray.cgColor
+        adBannerView.layer.borderWidth = 1
         adBannerView.translatesAutoresizingMaskIntoConstraints = false
-        
-        // Add to container
         self.adSenseContainerView.addSubview(adBannerView)
         
-        // Set constraints
+        // Anchor AdSense banner cleanly above bottom action bar so it matches Android size and does not block search
         NSLayoutConstraint.activate([
             adBannerView.centerXAnchor.constraint(equalTo: self.adSenseContainerView.centerXAnchor),
-            adBannerView.centerYAnchor.constraint(equalTo: self.adSenseContainerView.centerYAnchor)
+            adBannerView.bottomAnchor.constraint(equalTo: self.adSenseContainerView.bottomAnchor, constant: -70)
         ])
         
-        // Load ad
         let request = GADRequest()
         adBannerView.load(request)
     }
     
     func setupStaticImageView(imageURL: String) {
-        // Hide map elements
-        self.mapView.isHidden = false
+        self.mapView.isHidden = true
         self.markerButton.isHidden = true
-        
-        // Show static image container from XIB
         self.staticImageContainerView.isHidden = false
         self.adSenseContainerView.isHidden = true
+        self.clickImageView.isHidden = false
+        self.advertisingLabel.isHidden = false
+        self.staticImageContainerView.backgroundColor = .white
         
         print("🖼️ Static Image Mode - URL: \(imageURL)")
         
-        // Load image from URL using SDWebImage
         if let url = URL(string: imageURL), !imageURL.isEmpty {
             self.adImageView.sd_setImage(with: url, placeholderImage: UIImage(named: "applogo.png"))
         } else {
             self.adImageView.image = UIImage(named: "applogo.png")
         }
         
-        // Add tap gesture to open redirect URL
         let tapGesture = UITapGestureRecognizer(target: self, action: #selector(handleAdImageTap))
         self.staticImageContainerView.addGestureRecognizer(tapGesture)
         self.staticImageContainerView.isUserInteractionEnabled = true
+    }
+    
+    private func setupAutocompleteIfAllowed() {
+        locationManager = CLLocationManager()
+        locationManager.delegate = self
+        self.currentLocationView.darkElevationEffect()
+        
+        let isOption1 = (ADMIN_VIEW_MODEL.adminModel?.result.locationApiType ?? 1) == 1
+        guard !isOption1, GOOGLE_PLACES_SDK_INITIALIZED else {
+            self.placesClient = nil
+            self.fetcher = nil
+            return
+        }
+        
+        placesClient = GMSPlacesClient.shared()
+        fetcher = GMSAutocompleteFetcher()
+        fetcher?.delegate = self
+        session_token = GMSAutocompleteSessionToken()
+        fetcher?.provide(session_token)
+        let fetcherFilter = GMSAutocompleteFilter()
+        fetcherFilter.type = .geocode
+        fetcher?.autocompleteFilter = fetcherFilter
     }
     
     @objc func handleAdImageTap() {
@@ -263,45 +354,33 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
             self.present(alertController, animated: true, completion: nil)
         }
         
-        // Ensure map stays hidden in static image or AdSense mode
+        // Ensure map stays hidden in static image, dummy map, or AdSense mode
         switch featureMode {
-        case .staticImage, .adSense:
+        case .staticImage, .adSense, .dummyMap:
             self.mapView.isHidden = true
             self.markerButton.isHidden = true
-            self.currentLocationView.isHidden = true
         case .googleMaps:
-            // Map visibility is handled by checkLocationPermission
             break
         }
     }
     func loadMapView() {
+        // Never show live Google Maps unless explicit Google Maps mode + Option 2
+        guard case .googleMaps = featureMode else {
+            self.mapView.isHidden = true
+            self.markerButton.isHidden = true
+            return
+        }
         self.mapView.isHidden = false
         self.markerButton.isHidden = true
         if checkLocationPermission() {
             self.currentLocationView.darkElevationEffect()
             self.mapView.isMyLocationEnabled = true
             self.mapView.delegate = self
-            placesClient = GMSPlacesClient.shared()
-            locationManager = CLLocationManager()
-            locationManager.delegate = self
             self.locationManager.requestWhenInUseAuthorization()
-            if self.locationString == "" || self.locationString.lowercased() == "worldwide" || self.locationString.lowercased() == CURRENT_LOCATION.lowercased() {
-                self.locationManager.startUpdatingLocation()
-            }
-            else {
+            // Do NOT auto-fetch location in background if a location is already set
+            if !self.locationString.isEmpty && self.locationString.lowercased() != "worldwide" && self.locationString.lowercased() != CURRENT_LOCATION.lowercased() {
                 self.searchTextField.text = self.locationString
-                self.getLocationFromAddr(self.searchTextField.text!)
             }
-            fetcher = GMSAutocompleteFetcher.init()
-            fetcher?.delegate = self
-            session_token = GMSAutocompleteSessionToken.init()
-            fetcher?.provide(session_token)
-            let fetcherFilter = GMSAutocompleteFilter()
-            // MARK: Single Country Personalization
-//            fetcherFilter.country = "IN"
-            fetcherFilter.type = .city
-            fetcher?.autocompleteFilter = fetcherFilter
-            //            self.fetcher?.autocompleteFilter?.type = .city
         }
         else {
             let alertController = UIAlertController(title: getLanguage["alert"] ?? "alert", message: getLanguage["location_permission"] ?? "location_permission", preferredStyle: .alert)
@@ -316,17 +395,19 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
     }
     func checkLocationPermission()->Bool {
         var status = false
+        let isGoogleMapMode: Bool
+        if case .googleMaps = featureMode { isGoogleMapMode = true } else { isGoogleMapMode = false }
         if CLLocationManager.locationServicesEnabled() {
             switch CLLocationManager.authorizationStatus() {
             case .notDetermined, .restricted, .denied:
                 print("No access")
                 self.locationManager.requestWhenInUseAuthorization()
-                self.mapView.isHidden = false
+                self.mapView.isHidden = !isGoogleMapMode
                 self.markerButton.isHidden = true
             case .authorizedAlways, .authorizedWhenInUse:
                 status = true
-                self.mapView.isHidden = false
-                self.markerButton.isHidden = false
+                self.mapView.isHidden = !isGoogleMapMode
+                self.markerButton.isHidden = !isGoogleMapMode
                 print("Access")
             @unknown default:
                 break
@@ -390,9 +471,26 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
             
         }
         else {
+            let trimmedText = (self.searchTextField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if self.lat != "" && self.long != "" {
-                self.delegate?.locationAct(city: self.city, state: self.state, country: self.country, countryCode: self.countryCode, lat: self.lat, long: self.long, location: self.searchTextField.text!)
+                self.delegate?.locationAct(city: self.city, state: self.state, country: self.country, countryCode: self.countryCode, lat: self.lat, long: self.long, location: trimmedText)
                 self.navigationController?.popViewController(animated: true)
+            }
+            else if !trimmedText.isEmpty && trimmedText.lowercased() != "worldwide" {
+                // Free Apple CLGeocoder fallback if user picked from manual list without lat/lon
+                CLGeocoder().geocodeAddressString(trimmedText) { [weak self] placemarks, _ in
+                    guard let self = self else { return }
+                    if let coord = placemarks?.first?.location?.coordinate {
+                        self.lat = "\(coord.latitude)"
+                        self.long = "\(coord.longitude)"
+                        self.delegate?.locationAct(city: self.city, state: self.state, country: self.country, countryCode: self.countryCode, lat: self.lat, long: self.long, location: trimmedText)
+                        self.navigationController?.popViewController(animated: true)
+                    } else {
+                        let alert = UIAlertController(title: nil, message: getLanguage["select_location_from_dropdown"] ?? "", preferredStyle: .alert)
+                        alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "", style: .cancel, handler: nil))
+                        self.present(alert, animated: true, completion: nil)
+                    }
+                }
             }
             else {
                 let alert = UIAlertController(title: nil, message: getLanguage["select_location_from_dropdown"] ?? "", preferredStyle: .alert)
@@ -403,11 +501,18 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
     }
     
     func textFieldShouldBeginEditing(_ textField: UITextField) -> Bool {
-        self.session_token = GMSAutocompleteSessionToken.init()
-        self.fetcher?.provide(self.session_token)
+        if !hasClearedForEditing {
+            hasClearedForEditing = true
+            textField.text = ""
+        }
+        if (ADMIN_VIEW_MODEL.adminModel?.result.locationApiType ?? 1) != 1, GOOGLE_PLACES_SDK_INITIALIZED {
+            self.session_token = GMSAutocompleteSessionToken.init()
+            self.fetcher?.provide(self.session_token)
+        }
         self.locationManager.stopUpdatingLocation()
         locationManager.stopMonitoringSignificantLocationChanges()
         self.dropDown.hide()
+        self.manualContainerView.isHidden = false
         return true
     }
     func textFieldDidEndEditing(_ textField: UITextField) {
@@ -430,14 +535,53 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
         self.country = ""
         self.lat = ""
         self.long = ""
-        let currentText = (textField.text! as NSString).replacingCharacters(in: range, with: string)
-        fetcher?.sourceTextHasChanged(currentText)
-        
+        let currentText = ((textField.text ?? "") as NSString).replacingCharacters(in: range, with: string)
+        self.handleLocationSearchInput(currentText)
         return true
-        
     }
     func searchForRide(textField:UITextField)  {
         textField.resignFirstResponder()
+    }
+    
+    private func handleLocationSearchInput(_ query: String) {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        customSearchWorkItem?.cancel()
+        guard trimmed.count >= 2 else {
+            self.dropDown.hide()
+            return
+        }
+        
+        let isOption1 = (ADMIN_VIEW_MODEL.adminModel?.result.locationApiType ?? 1) == 1
+        
+        let work = DispatchWorkItem { [weak self] in
+            self?.queryOwnLocationAPI(query: trimmed) { [weak self] items in
+                guard let self = self else { return }
+                let strongItems = items.filter { $0.isStrongMatch }
+                if !strongItems.isEmpty {
+                    self.showCustomSuggestions(strongItems)
+                } else if isOption1 {
+                    if !items.isEmpty {
+                        self.showCustomSuggestions(items)
+                    } else {
+                        let localMatches = self.buildCountryItems().filter { $0.name.localizedCaseInsensitiveContains(trimmed) }
+                        if !localMatches.isEmpty {
+                            self.showCustomSuggestions(localMatches)
+                        } else {
+                            self.dropDown.hide()
+                        }
+                    }
+                } else if GOOGLE_PLACES_SDK_INITIALIZED && trimmed.count > 12 {
+                    // Option 2 fallback to Google Places ONLY when >12 chars and own API returned no strong match
+                    self.fetcher?.sourceTextHasChanged(trimmed)
+                } else if !items.isEmpty {
+                    self.showCustomSuggestions(items)
+                } else {
+                    self.dropDown.hide()
+                }
+            }
+        }
+        customSearchWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
     }
   }
   extension LocationViewController: CLLocationManagerDelegate, GMSMapViewDelegate, GMSAutocompleteViewControllerDelegate {
@@ -452,25 +596,18 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
     }
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         let location = locations.last!
-        let camera = GMSCameraPosition.camera(withLatitude: (location.coordinate.latitude), longitude: (location.coordinate.longitude), zoom: 16.0)
-        self.mapView.animate(to: camera)
+        if case .googleMaps = self.featureMode {
+            let camera = GMSCameraPosition.camera(withLatitude: (location.coordinate.latitude), longitude: (location.coordinate.longitude), zoom: 16.0)
+            self.mapView.animate(to: camera)
+        }
         self.lat = "\(location.coordinate.latitude)"
         self.long = "\(location.coordinate.longitude)"
-        //        self.marker.position = location.coordinate
-        //        self.marker.map = self.mapView
         // Set Current Location
-        self.updateLocation(location.coordinate) { (location) in
-            if self.locationString != "" && self.locationString.lowercased() != "worldwide" || self.locationString.lowercased() == CURRENT_LOCATION.lowercased() {
-                self.searchTextField.text = self.locationString
-                self.getLocationFromAddr(self.searchTextField.text!)
-            }
-            else {
-                if self.viewType == "profile" {
-                    self.searchTextField.text = "\(self.city), \(self.state), \(self.country)"
-                }
-                else {
-                    self.searchTextField.text = location
-                }
+        self.updateLocation(location.coordinate) { (resolvedLocation) in
+            if self.viewType == "profile" && !self.city.isEmpty {
+                self.searchTextField.text = "\(self.city), \(self.state), \(self.country)"
+            } else if !resolvedLocation.isEmpty {
+                self.searchTextField.text = resolvedLocation
             }
             
             // Only show mapView if in Google Maps mode
@@ -478,16 +615,15 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
             case .googleMaps:
                 self.mapView.isHidden = false
                 self.markerButton.isHidden = false
-            case .staticImage, .adSense:
-                // Keep map hidden in image/adsense mode
-                self.mapView.isHidden = false
+            case .staticImage, .adSense, .dummyMap:
+                self.mapView.isHidden = true
                 self.markerButton.isHidden = true
             }
             
-            // Auto navigate back if triggered from NewLocationAct
+            // Auto navigate back if triggered from currentLocation / NewLocationAct
             if self.shouldAutoNavigateBack {
                 self.shouldAutoNavigateBack = false
-                self.delegate?.locationAct(city: self.city, state: self.state, country: self.country, countryCode: self.countryCode, lat: self.lat, long: self.long, location: self.searchTextField.text!)
+                self.delegate?.locationAct(city: self.city, state: self.state, country: self.country, countryCode: self.countryCode, lat: self.lat, long: self.long, location: self.searchTextField.text ?? "")
                 self.navigationController?.popViewController(animated: true)
             }
         }
@@ -495,21 +631,45 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
         self.locationManager.stopUpdatingLocation()
     }
     func updateLocation(_ coordinate: CLLocationCoordinate2D, location: @escaping (String) -> Void) {
+        let isOption1 = (ADMIN_VIEW_MODEL.adminModel?.result.locationApiType ?? 1) == 1
+        if isOption1 || !GOOGLE_PLACES_SDK_INITIALIZED {
+            // Use Apple's native CLGeocoder ($0 Google billing)
+            let clLoc = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+            CLGeocoder().reverseGeocodeLocation(clLoc) { placemarks, _ in
+                var parts = [String]()
+                if let pm = placemarks?.first {
+                    self.city = pm.locality ?? pm.subLocality ?? ""
+                    self.state = pm.administrativeArea ?? ""
+                    self.country = pm.country ?? ""
+                    self.countryCode = pm.isoCountryCode ?? ""
+                    if !self.city.isEmpty { parts.append(self.city) }
+                    if !self.state.isEmpty { parts.append(self.state) }
+                    if !self.country.isEmpty { parts.append(self.country) }
+                }
+                location(parts.joined(separator: ", "))
+            }
+            return
+        }
+        
         let geocoder = GMSGeocoder()
         var locString = ""
         geocoder.reverseGeocodeCoordinate(coordinate) { response , error in
             if let address = response?.firstResult() {
-                let lines = address.lines! as [String]
                 self.city = address.locality ?? ""
                 self.state = address.administrativeArea ?? ""
                 self.country = address.country ?? ""
-                locString = lines.joined(separator: "\n")
+                var parts = [String]()
+                if !self.city.isEmpty { parts.append(self.city) }
+                if !self.state.isEmpty { parts.append(self.state) }
+                if !self.country.isEmpty { parts.append(self.country) }
+                locString = parts.isEmpty ? (address.lines?.joined(separator: ", ") ?? "") : parts.joined(separator: ", ")
             }
             location(locString)
         }
     }
     
     func mapView(_ mapView: GMSMapView, willMove gesture: Bool) {
+        guard case .googleMaps = self.featureMode else { return }
         if (gesture){
             DispatchQueue.main.asyncAfter(deadline: .now()+0.2) {
                 let point = mapView.center
@@ -525,6 +685,9 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
     }
     
     func getLocationFromAddr(_ location: String) {
+        guard (ADMIN_VIEW_MODEL.adminModel?.result.locationApiType ?? 1) != 1 else {
+            return
+        }
         ADMIN_VIEW_MODEL.loadLocationData(address: location, onSuccess: { (result) in
             if result["status"].stringValue == "OK" {
                 for addressDict in result["results",0,"address_components"].arrayValue {
@@ -550,16 +713,12 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
                     self.mapView.isHidden = false
                     self.markerButton.isHidden = false
                     self.mapView.animate(to: camera)
-                case .staticImage, .adSense:
-                    // Keep map hidden in image/adsense mode
-                    self.mapView.isHidden = false
+                case .staticImage, .adSense, .dummyMap:
+                    self.mapView.isHidden = true
                     self.markerButton.isHidden = true
                 }
                 
                 self.setLocationButton.isUserInteractionEnabled = true
-                //                self.mapView.camera = camera
-                //                self.marker.position = CLLocationCoordinate2D(latitude: result["results",0,"geometry","location","lat"].doubleValue, longitude: result["results",0,"geometry","location","lng"].doubleValue)
-                //                self.marker.map = self.mapView
             }
         }) { (failure) in
         }
@@ -569,7 +728,7 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
         geoCoder.geocodeAddressString(location) { (placemarks, error) in
             guard
                 let placemarks = placemarks,
-                let location = placemarks.first?.location
+                placemarks.first?.location != nil
             else {
                 // handle no location found
                 return
@@ -589,21 +748,491 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
     }
     
     func didAutocomplete(with predictions: [GMSAutocompletePrediction]) {
+        self.activePredictions = predictions
         self.locationArray.removeAllObjects()
-        for i in 0..<predictions.count {
-            self.locationArray.add(predictions[i].attributedFullText.string)
+        for prediction in predictions {
+            self.locationArray.add(prediction.attributedFullText.string)
         }
         self.dropDown.anchorView = self.searchView
         self.dropDown.bottomOffset = CGPoint(x: 0, y:(self.dropDown.anchorView?.plainView.bounds.height)!)
         self.dropDown.backgroundColor = .white
-        self.dropDown.dataSource = self.locationArray as! [String]
+        self.dropDown.dataSource = self.locationArray as? [String] ?? []
         self.dropDown.selectionAction = { [unowned self] (index: Int, item: String) in
             print("Selected item: \(item) at index: \(index)")
             self.searchTextField.text = item
             self.searchTextField.resignFirstResponder()
-            self.getLocationFromAddr(item)
+            if index < self.activePredictions.count {
+                self.fetchPlaceDetailsWithSessionToken(placeID: self.activePredictions[index].placeID, displayText: item)
+            } else {
+                self.getLocationFromAddr(item)
+            }
         }
         self.dropDown.show()
     }
+    
+    /// Fetches only coordinate, addressComponents, and formattedAddress using the active session token
+    /// so Google Places bills a single session and omits costly atmosphere/contact fields.
+    private func fetchPlaceDetailsWithSessionToken(placeID: String, displayText: String) {
+        guard let placesClient = self.placesClient else { return }
+        let fields = GMSPlaceField(rawValue: GMSPlaceField.coordinate.rawValue | GMSPlaceField.addressComponents.rawValue | GMSPlaceField.formattedAddress.rawValue)
+        placesClient.fetchPlace(fromPlaceID: placeID, placeFields: fields, sessionToken: self.session_token) { [weak self] place, error in
+            guard let self = self else { return }
+            // Rotate session token after Place Details completes
+            self.session_token = GMSAutocompleteSessionToken()
+            self.fetcher?.provide(self.session_token)
+            guard let place = place, error == nil else {
+                return
+            }
+            self.city = ""
+            self.state = ""
+            self.country = ""
+            for component in place.addressComponents ?? [] {
+                if component.types.contains("locality") {
+                    self.city = component.name
+                } else if component.types.contains("administrative_area_level_1") {
+                    self.state = component.name
+                } else if component.types.contains("country") {
+                    self.country = component.name
+                }
+            }
+            self.locationString = displayText
+            self.lat = "\(place.coordinate.latitude)"
+            self.long = "\(place.coordinate.longitude)"
+            if case .googleMaps = self.featureMode {
+                let camera = GMSCameraPosition.camera(withLatitude: place.coordinate.latitude, longitude: place.coordinate.longitude, zoom: 16.0)
+                self.mapView.isHidden = false
+                self.markerButton.isHidden = false
+                self.mapView.animate(to: camera)
+            }
+            self.setLocationButton.isUserInteractionEnabled = true
+        }
+    }
 
+  }
+
+  // MARK: - Manual Hierarchical Selection (Country -> State -> District -> Place) & Custom IP API
+  extension LocationViewController: UICollectionViewDataSource, UICollectionViewDelegate, UICollectionViewDelegateFlowLayout {
+      
+      private func setupManualSelectionView() {
+          manualContainerView.translatesAutoresizingMaskIntoConstraints = false
+          manualContainerView.backgroundColor = .white
+          manualContainerView.layer.cornerRadius = 8
+          manualContainerView.layer.borderWidth = 1
+          manualContainerView.layer.borderColor = UIColor(white: 0.88, alpha: 1).cgColor
+          
+          // Show immediately in dummyMap mode; in staticImage/adSense modes show when user taps search
+          if case .dummyMap = featureMode {
+              manualContainerView.isHidden = false
+          } else {
+              manualContainerView.isHidden = true
+          }
+          
+          manualBackButton.translatesAutoresizingMaskIntoConstraints = false
+          manualBackButton.setTitle("< Back", for: .normal)
+          manualBackButton.titleLabel?.font = UIFont(name: APP_FONT_SEMIBOLD, size: 13) ?? .systemFont(ofSize: 13, weight: .semibold)
+          manualBackButton.setTitleColor(UIColor(named: "AppThemeColor") ?? .systemBlue, for: .normal)
+          manualBackButton.isHidden = true
+          manualBackButton.addTarget(self, action: #selector(manualBackTapped), for: .touchUpInside)
+          
+          manualHeaderLabel.translatesAutoresizingMaskIntoConstraints = false
+          manualHeaderLabel.font = UIFont(name: APP_FONT_SEMIBOLD, size: 14) ?? .systemFont(ofSize: 14, weight: .semibold)
+          manualHeaderLabel.textColor = UIColor(named: "AppTextColor") ?? .darkText
+          manualHeaderLabel.text = "Select Country"
+          
+          let layout = UICollectionViewFlowLayout()
+          layout.minimumInteritemSpacing = 8
+          layout.minimumLineSpacing = 8
+          layout.sectionInset = UIEdgeInsets(top: 8, left: 10, bottom: 10, right: 10)
+          manualCollectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
+          manualCollectionView.translatesAutoresizingMaskIntoConstraints = false
+          manualCollectionView.backgroundColor = .white
+          manualCollectionView.delegate = self
+          manualCollectionView.dataSource = self
+          manualCollectionView.register(ManualLocationGridCell.self, forCellWithReuseIdentifier: "ManualLocationGridCell")
+          
+          manualContainerView.addSubview(manualBackButton)
+          manualContainerView.addSubview(manualHeaderLabel)
+          manualContainerView.addSubview(manualCollectionView)
+          self.view.insertSubview(manualContainerView, belowSubview: self.bottomView)
+          
+          let topAnchorTarget = self.searchView.bottomAnchor
+          let bottomConstant: CGFloat
+          if case .adSense = featureMode {
+              bottomConstant = -78
+          } else {
+              bottomConstant = -10
+          }
+          
+          NSLayoutConstraint.activate([
+              manualContainerView.topAnchor.constraint(equalTo: topAnchorTarget, constant: 12),
+              manualContainerView.leadingAnchor.constraint(equalTo: self.view.leadingAnchor, constant: 12),
+              manualContainerView.trailingAnchor.constraint(equalTo: self.view.trailingAnchor, constant: -12),
+              manualContainerView.bottomAnchor.constraint(lessThanOrEqualTo: self.bottomView.topAnchor, constant: bottomConstant),
+              manualContainerView.heightAnchor.constraint(greaterThanOrEqualToConstant: 180),
+              
+              manualBackButton.topAnchor.constraint(equalTo: manualContainerView.topAnchor, constant: 10),
+              manualBackButton.leadingAnchor.constraint(equalTo: manualContainerView.leadingAnchor, constant: 12),
+              manualBackButton.heightAnchor.constraint(equalToConstant: 24),
+              
+              manualHeaderLabel.centerYAnchor.constraint(equalTo: manualBackButton.centerYAnchor),
+              manualHeaderLabel.leadingAnchor.constraint(equalTo: manualBackButton.trailingAnchor, constant: 6),
+              manualHeaderLabel.trailingAnchor.constraint(equalTo: manualContainerView.trailingAnchor, constant: -12),
+              
+              manualCollectionView.topAnchor.constraint(equalTo: manualBackButton.bottomAnchor, constant: 8),
+              manualCollectionView.leadingAnchor.constraint(equalTo: manualContainerView.leadingAnchor),
+              manualCollectionView.trailingAnchor.constraint(equalTo: manualContainerView.trailingAnchor),
+              manualCollectionView.bottomAnchor.constraint(equalTo: manualContainerView.bottomAnchor)
+          ])
+          
+          self.loadManualLevel(.country)
+      }
+      
+      @objc private func manualBackTapped() {
+          switch manualLevel {
+          case .place:
+              selectedManualDistrict = ""
+              loadManualLevel(.district)
+          case .district:
+              selectedManualState = ""
+              loadManualLevel(.state)
+          case .state:
+              selectedManualCountry = ""
+              loadManualLevel(.country)
+          case .country:
+              break
+          }
+      }
+      
+      private func buildCountryItems() -> [ManualPlaceItem] {
+          let managed = ADMIN_VIEW_MODEL.adminModel?.result.managedCountries ?? []
+          if !managed.isEmpty {
+              return managed.map { ManualPlaceItem(name: $0, lat: "", lon: "", country: $0, state: "", district: "", level: "country", formatted: $0, matchHow: "exact") }
+          }
+          let countries = ADMIN_VIEW_MODEL.productBeforeModel?.result.country ?? []
+          return countries.compactMap { c in
+              guard let name = c.countryName, !name.isEmpty else { return nil }
+              return ManualPlaceItem(name: name, lat: "", lon: "", country: name, state: "", district: "", level: "country", formatted: name, matchHow: "exact")
+          }
+      }
+      
+      private func loadManualLevel(_ level: ManualLevel) {
+          self.manualLevel = level
+          self.manualBackButton.isHidden = (level == .country)
+          switch level {
+          case .country:
+              manualHeaderLabel.text = "Select Country"
+              manualItems = buildCountryItems()
+              manualCollectionView.reloadData()
+              if (ADMIN_VIEW_MODEL.adminModel?.result.managedCountries ?? []).isEmpty {
+                  fetchOwnCountries { [weak self] remoteCountries in
+                      guard let self = self, self.manualLevel == .country, !remoteCountries.isEmpty else { return }
+                      self.manualItems = remoteCountries
+                      self.manualCollectionView.reloadData()
+                  }
+              }
+          case .state:
+              manualHeaderLabel.text = selectedManualCountry
+              fetchOwnStates(country: selectedManualCountry) { [weak self] items in
+                  guard let self = self else { return }
+                  if items.isEmpty {
+                      self.applyManualSelection(locationText: self.selectedManualCountry, city: "", state: "", country: self.selectedManualCountry, lat: "", lon: "")
+                  } else {
+                      self.manualItems = items
+                      self.manualCollectionView.reloadData()
+                  }
+              }
+          case .district:
+              manualHeaderLabel.text = "\(selectedManualState), \(selectedManualCountry)"
+              fetchOwnCities(country: selectedManualCountry, state: selectedManualState) { [weak self] items in
+                  guard let self = self else { return }
+                  if items.isEmpty {
+                      self.applyManualSelection(locationText: "\(self.selectedManualState), \(self.selectedManualCountry)", city: "", state: self.selectedManualState, country: self.selectedManualCountry, lat: "", lon: "")
+                  } else {
+                      self.manualItems = items
+                      self.manualCollectionView.reloadData()
+                  }
+              }
+          case .place:
+              manualHeaderLabel.text = "\(selectedManualDistrict), \(selectedManualState)"
+              fetchOwnLocalities(country: selectedManualCountry, state: selectedManualState, city: selectedManualDistrict) { [weak self] items in
+                  guard let self = self else { return }
+                  if items.isEmpty {
+                      self.applyManualSelection(locationText: "\(self.selectedManualDistrict), \(self.selectedManualState), \(self.selectedManualCountry)", city: self.selectedManualDistrict, state: self.selectedManualState, country: self.selectedManualCountry, lat: "", lon: "")
+                  } else {
+                      self.manualItems = items
+                      self.manualCollectionView.reloadData()
+                  }
+              }
+          }
+      }
+      
+      private func applyManualSelection(locationText: String, city: String, state: String, country: String, lat: String, lon: String) {
+          self.city = city
+          self.state = state
+          self.country = country
+          self.lat = lat
+          self.long = lon
+          self.locationString = locationText
+          self.searchTextField.text = locationText
+          self.searchTextField.resignFirstResponder()
+          self.dropDown.hide()
+          if lat.isEmpty || lon.isEmpty {
+              CLGeocoder().geocodeAddressString(locationText) { [weak self] placemarks, _ in
+                  if let coord = placemarks?.first?.location?.coordinate {
+                      self?.lat = "\(coord.latitude)"
+                      self?.long = "\(coord.longitude)"
+                  }
+              }
+          }
+      }
+      
+      private func showCustomSuggestions(_ items: [ManualPlaceItem]) {
+          self.customSuggestions = items
+          self.locationArray.removeAllObjects()
+          for item in items {
+              if !item.formatted.isEmpty {
+                  self.locationArray.add(item.formatted)
+              } else {
+                  let label = [item.name, item.state, item.country].filter { !$0.isEmpty && $0 != item.name }
+                  let display = label.isEmpty ? item.name : "\(item.name), \(label.joined(separator: ", "))"
+                  self.locationArray.add(display)
+              }
+          }
+          self.dropDown.anchorView = self.searchView
+          self.dropDown.bottomOffset = CGPoint(x: 0, y:(self.dropDown.anchorView?.plainView.bounds.height ?? 45))
+          self.dropDown.backgroundColor = .white
+          self.dropDown.dataSource = self.locationArray as? [String] ?? []
+          self.dropDown.selectionAction = { [weak self] (index: Int, display: String) in
+              guard let self = self, index < self.customSuggestions.count else { return }
+              let picked = self.customSuggestions[index]
+              let levelLower = picked.level.lowercased()
+              let resolvedCountry = picked.country.isEmpty ? (levelLower == "country" ? picked.name : "") : picked.country
+              let resolvedState = picked.state.isEmpty ? (levelLower == "state" ? picked.name : "") : picked.state
+              let resolvedCity: String
+              if levelLower == "country" || levelLower == "state" {
+                  resolvedCity = ""
+              } else if !picked.district.isEmpty {
+                  resolvedCity = picked.district
+              } else {
+                  resolvedCity = picked.name
+              }
+              self.applyManualSelection(locationText: display, city: resolvedCity, state: resolvedState, country: resolvedCountry.isEmpty ? picked.name : resolvedCountry, lat: picked.lat, lon: picked.lon)
+          }
+          self.dropDown.show()
+      }
+
+      private func queryOwnLocationAPI(query: String, completion: @escaping ([ManualPlaceItem]) -> Void) {
+          let params: [String: Any] = ["query": query, "q": query]
+          CallParsingFunction().postDataCall(subURl: LOC_SEARCH_URL, params: params, onSuccess: { response in
+              let parsed = Self.parseGeoLocationJSON(rawObject: response.rawValue)
+              if !parsed.isEmpty || CUSTOM_LOCATION_API_URL.isEmpty {
+                  completion(parsed)
+              } else {
+                  self.queryCustomLocationAPI(query: query, completion: completion)
+              }
+          }) { _ in
+              if !CUSTOM_LOCATION_API_URL.isEmpty {
+                  self.queryCustomLocationAPI(query: query, completion: completion)
+              } else {
+                  completion([])
+              }
+          }
+      }
+
+      private func fetchOwnCountries(completion: @escaping ([ManualPlaceItem]) -> Void) {
+          CallParsingFunction().postDataCall(subURl: LOC_COUNTRIES_URL, params: [:], onSuccess: { response in
+              completion(Self.parseGeoLocationJSON(rawObject: response.rawValue))
+          }) { _ in
+              completion([])
+          }
+      }
+
+      private func fetchOwnStates(country: String, completion: @escaping ([ManualPlaceItem]) -> Void) {
+          CallParsingFunction().postDataCall(subURl: LOC_STATES_URL, params: ["country": country], onSuccess: { response in
+              let items = Self.parseGeoLocationJSON(rawObject: response.rawValue)
+              if !items.isEmpty {
+                  completion(items)
+              } else {
+                  self.fetchCustomHierarchy(country: country, state: "", district: "", completion: completion)
+              }
+          }) { _ in
+              self.fetchCustomHierarchy(country: country, state: "", district: "", completion: completion)
+          }
+      }
+
+      private func fetchOwnCities(country: String, state: String, completion: @escaping ([ManualPlaceItem]) -> Void) {
+          CallParsingFunction().postDataCall(subURl: LOC_CITIES_URL, params: ["country": country, "state": state], onSuccess: { response in
+              let items = Self.parseGeoLocationJSON(rawObject: response.rawValue)
+              if !items.isEmpty {
+                  completion(items)
+              } else {
+                  self.fetchCustomHierarchy(country: country, state: state, district: "", completion: completion)
+              }
+          }) { _ in
+              self.fetchCustomHierarchy(country: country, state: state, district: "", completion: completion)
+          }
+      }
+
+      private func fetchOwnLocalities(country: String, state: String, city: String, completion: @escaping ([ManualPlaceItem]) -> Void) {
+          if var components = URLComponents(string: LOC_CHILDREN_SITE_URL) {
+              components.queryItems = [
+                  URLQueryItem(name: "country", value: country),
+                  URLQueryItem(name: "state", value: state),
+                  URLQueryItem(name: "city", value: city),
+                  URLQueryItem(name: "name", value: city),
+                  URLQueryItem(name: "level", value: "city")
+              ]
+              if let url = components.url {
+                  URLSession.shared.dataTask(with: url) { data, _, _ in
+                      let items = Self.parseCustomLocationResponse(data: data)
+                      DispatchQueue.main.async {
+                          if !items.isEmpty {
+                              completion(items)
+                          } else {
+                              self.fetchOwnChildrenPost(country: country, state: state, city: city, completion: completion)
+                          }
+                      }
+                  }.resume()
+                  return
+              }
+          }
+          fetchOwnChildrenPost(country: country, state: state, city: city, completion: completion)
+      }
+
+      private func fetchOwnChildrenPost(country: String, state: String, city: String, completion: @escaping ([ManualPlaceItem]) -> Void) {
+          let params: [String: Any] = ["country": country, "state": state, "city": city, "name": city, "level": "city"]
+          CallParsingFunction().postDataCall(subURl: LOC_CHILDREN_URL, params: params, onSuccess: { response in
+              let items = Self.parseGeoLocationJSON(rawObject: response.rawValue)
+              if !items.isEmpty {
+                  completion(items)
+              } else {
+                  self.fetchCustomHierarchy(country: country, state: state, district: city, completion: completion)
+              }
+          }) { _ in
+              self.fetchCustomHierarchy(country: country, state: state, district: city, completion: completion)
+          }
+      }
+      
+      private func queryCustomLocationAPI(query: String, completion: @escaping ([ManualPlaceItem]) -> Void) {
+          guard !CUSTOM_LOCATION_API_URL.isEmpty,
+                let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+                let url = URL(string: "\(CUSTOM_LOCATION_API_URL)?q=\(encoded)") else {
+              completion([])
+              return
+          }
+          URLSession.shared.dataTask(with: url) { data, _, _ in
+              let parsed = Self.parseCustomLocationResponse(data: data)
+              DispatchQueue.main.async { completion(parsed) }
+          }.resume()
+      }
+      
+      private func fetchCustomHierarchy(country: String, state: String, district: String, completion: @escaping ([ManualPlaceItem]) -> Void) {
+          guard !CUSTOM_LOCATION_API_URL.isEmpty,
+                var components = URLComponents(string: CUSTOM_LOCATION_API_URL) else {
+              completion([])
+              return
+          }
+          var queryItems = [URLQueryItem(name: "country", value: country)]
+          if !state.isEmpty { queryItems.append(URLQueryItem(name: "state", value: state)) }
+          if !district.isEmpty { queryItems.append(URLQueryItem(name: "district", value: district)) }
+          components.queryItems = queryItems
+          guard let url = components.url else { completion([]); return }
+          URLSession.shared.dataTask(with: url) { data, _, _ in
+              let parsed = Self.parseCustomLocationResponse(data: data)
+              DispatchQueue.main.async { completion(parsed) }
+          }.resume()
+      }
+      
+      private static func parseCustomLocationResponse(data: Data?) -> [ManualPlaceItem] {
+          guard let data = data,
+                let raw = try? JSONSerialization.jsonObject(with: data) else {
+              return []
+          }
+          return parseGeoLocationJSON(rawObject: raw)
+      }
+
+      private static func parseGeoLocationJSON(rawObject: Any) -> [ManualPlaceItem] {
+          let array: [[String: Any]]
+          if let list = rawObject as? [[String: Any]] {
+              array = list
+          } else if let dict = rawObject as? [String: Any],
+                    let list = (dict["results"] ?? dict["result"] ?? dict["data"] ?? dict["countries"] ?? dict["states"] ?? dict["cities"] ?? dict["items"] ?? dict["predictions"]) as? [[String: Any]] {
+              array = list
+          } else {
+              return []
+          }
+          return array.compactMap { entry in
+              let name = (entry["name"] ?? entry["locality"] ?? entry["city"] ?? entry["place"] ?? entry["description"] ?? entry["district"] ?? entry["state"] ?? entry["country"]) as? String ?? ""
+              let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+              guard !cleanName.isEmpty else { return nil }
+              let latRaw = entry["lat"] ?? entry["latitude"]
+              let lonRaw = entry["lon"] ?? entry["lng"] ?? entry["longitude"]
+              let lat = latRaw != nil && !(latRaw is NSNull) ? "\(latRaw!)" : ""
+              let lon = lonRaw != nil && !(lonRaw is NSNull) ? "\(lonRaw!)" : ""
+              let country = (entry["country"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+              let state = (entry["state"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+              let district = (entry["city"] ?? entry["district"] ?? entry["locality"]) as? String ?? ""
+              let level = (entry["level"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+              let formatted = (entry["formatted"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+              let matchHow = (entry["matchHow"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+              return ManualPlaceItem(name: cleanName, lat: lat, lon: lon, country: country, state: state, district: district.trimmingCharacters(in: .whitespacesAndNewlines), level: level, formatted: formatted, matchHow: matchHow)
+          }
+      }
+      
+      func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
+          return manualItems.count
+      }
+      
+      func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+          let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "ManualLocationGridCell", for: indexPath) as! ManualLocationGridCell
+          cell.titleLabel.text = manualItems[indexPath.item].name
+          return cell
+      }
+      
+      func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+          guard indexPath.item < manualItems.count else { return }
+          let item = manualItems[indexPath.item]
+          switch manualLevel {
+          case .country:
+              selectedManualCountry = item.name
+              loadManualLevel(.state)
+          case .state:
+              selectedManualState = item.name
+              loadManualLevel(.district)
+          case .district:
+              selectedManualDistrict = item.name
+              loadManualLevel(.place)
+          case .place:
+              let fullText = [item.name, selectedManualDistrict, selectedManualState, selectedManualCountry].filter { !$0.isEmpty }.joined(separator: ", ")
+              applyManualSelection(locationText: fullText, city: item.name, state: selectedManualState, country: selectedManualCountry, lat: item.lat, lon: item.lon)
+          }
+      }
+      
+      func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
+          let width = max(120, (collectionView.bounds.width - 28) / 2)
+          return CGSize(width: width, height: 38)
+      }
+  }
+
+  private class ManualLocationGridCell: UICollectionViewCell {
+      let titleLabel = UILabel()
+      override init(frame: CGRect) {
+          super.init(frame: frame)
+          contentView.backgroundColor = .white
+          contentView.layer.cornerRadius = 6
+          contentView.layer.borderWidth = 1
+          contentView.layer.borderColor = UIColor(white: 0.85, alpha: 1).cgColor
+          titleLabel.translatesAutoresizingMaskIntoConstraints = false
+          titleLabel.font = UIFont.systemFont(ofSize: 13, weight: .medium)
+          titleLabel.textColor = .darkText
+          titleLabel.textAlignment = .center
+          titleLabel.numberOfLines = 1
+          contentView.addSubview(titleLabel)
+          NSLayoutConstraint.activate([
+              titleLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 6),
+              titleLabel.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -6),
+              titleLabel.centerYAnchor.constraint(equalTo: contentView.centerYAnchor)
+          ])
+      }
+      required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
   }

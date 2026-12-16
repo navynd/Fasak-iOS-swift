@@ -72,8 +72,11 @@ class SubscribePlanPage: UIViewController, UITableViewDelegate, UITableViewDataS
         
         self.errorTitleLabel.config(color: UIColor(named: "AppTextColor"), font: UIFont(name: APP_FONT_BOLD, size: 15), align: .center, text: "sorry")
         self.errorDescLabel.config(color: UIColor(named: "SecondaryTextColor"), font: UIFont(name: APP_FONT_BOLD, size: 14), align: .center, text: "noItem")
-        self.descTitleLabel.config(color: UIColor(named: "AppTextColor"), font: UIFont(name: APP_FONT_REGULAR, size: 17), align: .center, text: "please_subscribe")
-        self.subscribeNowBtn.config(color: UIColor(named: "whitecolor"), font: UIFont(name: APP_FONT_REGULAR, size: 15), align: .center, title: "subcribe_now")
+        self.descTitleLabel.config(color: UIColor(named: "AppTextColor") ?? .darkGray, font: UIFont(name: APP_FONT_REGULAR, size: 17), align: .center, text: "please_subscribe")
+        self.subscribeNowBtn.backgroundColor = UIColor(named: "AppThemeColor") ?? .systemRed
+        self.subscribeNowBtn.setTitleColor(UIColor(named: "whitecolor") ?? .white, for: .normal)
+        self.subscribeNowBtn.config(color: UIColor(named: "whitecolor") ?? .white, font: UIFont(name: APP_FONT_BOLD, size: 15), align: .center, title: "subcribe_now")
+        self.subscribeNowBtn.isHidden = false
 
          
         self.tableView.register(UINib(nibName: "PromotionOptionTableViewCell", bundle: nil), forCellReuseIdentifier: "PromotionOptionTableViewCell")
@@ -94,31 +97,12 @@ class SubscribePlanPage: UIViewController, UITableViewDelegate, UITableViewDataS
 
     
     @objc func barButtonAction(_ notification: Notification) {
-        print(notification)
-        if self.from_page == "camera"{
-            
-//        if let isLeft = notification.userInfo?["isLeft"] as? Int {
-//           print(isLeft)
-//           let pageObj = HomeViewController()
-//         //  pageObj.isTabBar = true
-//         self.delegate.navigationController.pushViewController(pageObj, animated: true)
-//            delegate.initVC(initialView: TabbarController())
-//
-//         }
-        }else{
-            if let isLeft = notification.userInfo?["isLeft"] as? Int {
-            //           print(isLeft)
-                       let pageObj = HomeViewController()
-                       
-                     self.delegate.navigationController.pushViewController(pageObj, animated: true)
-                        delegate.initVC(initialView: TabbarController())
+        if let isLeft = notification.userInfo?["isLeft"] as? Int, isLeft == 0 {
+            if self.from_page == "camera" {
+                self.delegate.initVC(initialView: TabbarController())
+            } else {
+                self.navigationController?.popViewController(animated: true)
             }
-            
-//            if let isLeft = notification.userInfo?["isLeft"] as? Int {
-//                print(isLeft)
-//            self.navigationController?.popViewController(animated: true)
-//
-//             }
         }
     }
     
@@ -198,23 +182,27 @@ class SubscribePlanPage: UIViewController, UITableViewDelegate, UITableViewDataS
                           if UserDefaultModule.shared.getAppLanguage().capitalized == "Arabic" {
                               UIView.appearance().semanticContentAttribute = .forceRightToLeft
                           }
+                          self.subscribeNowBtn.isUserInteractionEnabled = true
                         print("Canceled!")
                           UIApplication.shared.keyWindow?.rootViewController?.view.makeToast(getLanguage["Payment_cancelled"])
                       case .failed(let error):
                           if UserDefaultModule.shared.getAppLanguage().capitalized == "Arabic" {
                               UIView.appearance().semanticContentAttribute = .forceRightToLeft
                           }
+                          self.subscribeNowBtn.isUserInteractionEnabled = true
                         print("Payment failed: \n\(error.localizedDescription)")
                       }
                     }
                 }
             }
             else {
+                self.subscribeNowBtn.isUserInteractionEnabled = true
                 let alert = UIAlertController(title: nil, message: getLanguage["amount_too_small"] ?? "", preferredStyle: .alert)
                 alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "", style: .cancel, handler: nil))
                 self.present(alert, animated: true, completion: nil)
             }
         } onFailure: { (failure) in
+            self.subscribeNowBtn.isUserInteractionEnabled = true
             let alert = UIAlertController(title: nil, message: getLanguage["amount_too_small"] ?? "", preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "", style: .cancel, handler: nil))
             self.present(alert, animated: true, completion: nil)
@@ -254,7 +242,7 @@ class SubscribePlanPage: UIViewController, UITableViewDelegate, UITableViewDataS
      @IBAction func promoteBtnTapped(_ sender: UIButton) {
         self.subscribeNowBtn.isUserInteractionEnabled = false
         if self.selectedTag != nil{
-            self.presentStripe()
+            self.startSelectedPaymentFlow()
         } else {
             let alert = UIAlertController(title: nil, message: getLanguage["Choose_SubscriptionPlan"] ?? "", preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "", style: .cancel, handler: nil))
@@ -262,35 +250,129 @@ class SubscribePlanPage: UIViewController, UITableViewDelegate, UITableViewDataS
             self.present(alert, animated: true, completion: nil)
         }
     }
+
+    private func startSelectedPaymentFlow() {
+        let paymentType = (ADMIN_VIEW_MODEL.adminModel?.result.adminPaymentType ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let cSymbol = (self.viewModel.getSubcriptionModel?.result.currencyCode ?? "").trimmingCharacters(in: .whitespaces)
+        let selectedSub = (self.selectedTag < (self.viewModel.getSubcriptionModel?.result.subscriptions.count ?? 0))
+            ? self.viewModel.getSubcriptionModel?.result.subscriptions[self.selectedTag]
+            : self.getSubscriptionID
+        let price = (selectedSub?.subscription_price ?? "0").trimmingCharacters(in: .whitespaces)
+        let subId = "\(self.getSubscriptionID?.id ?? selectedSub?.id ?? 0)"
+
+        if paymentType == "razorpay" {
+            self.presentRazorpaySubscription(subscriptionId: subId, price: price, currency: cSymbol)
+        } else if paymentType == "payumoney" || paymentType == "payu" {
+            self.presentPayUSubscription(subscriptionId: subId, price: price)
+        } else {
+            self.presentStripe()
+        }
+    }
+
+    private func presentRazorpaySubscription(subscriptionId: String, price: String, currency: String) {
+        let userId = UserDefaultModule.shared.getUserData()?.user_id ?? ""
+        Utility.shared.startAnimation(viewController: self)
+        self.viewModel.razorSubscriptionOrder(user_id: userId, subscription_id: subscriptionId, currency: currency, amount: price, onSuccess: { [weak self] success, orderId, message in
+            guard let self = self else { return }
+            Utility.shared.stopAnimation(viewController: self)
+            self.subscribeNowBtn.isUserInteractionEnabled = true
+            guard success else {
+                self.view.makeToast(message.isEmpty ? (getLanguage["somethingwrong"] ?? "Unable to create order") : message)
+                return
+            }
+            let rzpKey = ADMIN_VIEW_MODEL.adminModel?.result.razorpaymentKey ?? ""
+            GatewayCheckoutViewController.presentRazorpay(from: self, key: rzpKey, orderId: orderId, amount: price, currency: currency, description: "Subscription") { [weak self] paymentId, returnedOrderId, signature in
+                guard let self = self else { return }
+                Utility.shared.startAnimation(viewController: self)
+                self.view.isUserInteractionEnabled = false
+                self.viewModel.requestRazorPaymentVerification(paymentSignature: signature, orderId: returnedOrderId, paymentId: paymentId, type: "paypostplan", subscriptionId: subscriptionId, onSuccess: { [weak self] _, _ in
+                    self?.completeSubscriptionFlow()
+                }) { [weak self] _ in
+                    self?.finishSubscriptionWithFailure()
+                }
+            } onCancelOrError: { [weak self] _, msg in
+                guard let self = self else { return }
+                self.subscribeNowBtn.isUserInteractionEnabled = true
+                if !msg.isEmpty {
+                    self.view.makeToast(msg)
+                }
+            }
+        }) { [weak self] _ in
+            guard let self = self else { return }
+            Utility.shared.stopAnimation(viewController: self)
+            self.subscribeNowBtn.isUserInteractionEnabled = true
+        }
+    }
+
+    private func presentPayUSubscription(subscriptionId: String, price: String) {
+        let userId = UserDefaultModule.shared.getUserData()?.user_id ?? ""
+        Utility.shared.startAnimation(viewController: self)
+        self.viewModel.getInvoiceNumber(user_id: userId, onSuccess: { [weak self] _, invoiceNo in
+            guard let self = self else { return }
+            Utility.shared.stopAnimation(viewController: self)
+            self.subscribeNowBtn.isUserInteractionEnabled = true
+            GatewayCheckoutViewController.presentPayU(from: self, amount: price, productInfo: "Subscription", invoiceNo: invoiceNo) { [weak self] txnId, paidAmt in
+                guard let self = self else { return }
+                Utility.shared.startAnimation(viewController: self)
+                self.view.isUserInteractionEnabled = false
+                self.viewModel.payuSubscription(user_id: userId, subscription_id: subscriptionId, txn_id: txnId, paid_amount: paidAmt, udf2: invoiceNo, onSuccess: { [weak self] _, _ in
+                    self?.completeSubscriptionFlow()
+                }) { [weak self] _ in
+                    self?.finishSubscriptionWithFailure()
+                }
+            } onCancelOrError: { [weak self] _, msg in
+                guard let self = self else { return }
+                self.subscribeNowBtn.isUserInteractionEnabled = true
+                if !msg.isEmpty {
+                    self.view.makeToast(msg)
+                }
+            }
+        }) { [weak self] _ in
+            guard let self = self else { return }
+            Utility.shared.stopAnimation(viewController: self)
+            self.subscribeNowBtn.isUserInteractionEnabled = true
+        }
+    }
  }
 extension SubscribePlanPage: PaymentViewControllerDelegate {
     func paymentViewController(_ token: STPToken) {
         self.payAct(type: "stripe", token: "\(token)")
     }
+    private func completeSubscriptionFlow() {
+        self.activityLoader.stopAnimating()
+        Utility.shared.stopAnimation(viewController: self)
+        self.view.isUserInteractionEnabled = true
+        self.subscribeNowBtn.isUserInteractionEnabled = true
+        let rawMsg = self.viewModel.checkoutModel?.message ?? ""
+        let alert = UIAlertController(title: getLanguage["alert"] ?? "", message: getLanguage[rawMsg] ?? rawMsg, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: getLanguage["ok"], style: .cancel, handler: { _ in
+            let pageObj = SubcriptionDetailPage()
+            pageObj.isTabBar = true
+            self.delegate.navigationController.pushViewController(pageObj, animated: true)
+        }))
+        self.present(alert, animated: true, completion: nil)
+    }
+
+    private func finishSubscriptionWithFailure() {
+        Utility.shared.stopAnimation(viewController: self)
+        self.activityLoader.stopAnimating()
+        self.view.isUserInteractionEnabled = true
+        self.subscribeNowBtn.isUserInteractionEnabled = true
+        let pageObj = SubcriptionDetailPage()
+        pageObj.isTabBar = true
+        self.delegate.navigationController.pushViewController(pageObj, animated: true)
+    }
+
     func payAct(type: String, token: String) {
-         let cSymbol = (self.viewModel.getSubcriptionModel?.result.currencyCode ?? "").trimmingCharacters(in: .whitespaces)
+        let cSymbol = (self.viewModel.getSubcriptionModel?.result.currencyCode ?? "").trimmingCharacters(in: .whitespaces)
         self.activityLoader.startAnimating()
         self.view.isUserInteractionEnabled = false
 
         Utility.shared.startAnimation(viewController: self)
-        self.viewModel.subcriptionPayment(user_id: (UserDefaultModule.shared.getUserData()?.user_id ?? ""), subscription_id: "\(self.getSubscriptionID?.id ?? 0)", pay_nonce: "\(token)", currency_code: cSymbol,type: type,  onSuccess: { (success) in
-            self.activityLoader.stopAnimating()
-            Utility.shared.stopAnimation(viewController: self)
-            self.view.isUserInteractionEnabled = true
-            let alert = UIAlertController(title: getLanguage["alert"] ?? "", message: getLanguage[(self.viewModel.checkoutModel?.message ?? "")] ?? (self.viewModel.checkoutModel?.message ?? ""), preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: getLanguage["ok"], style: .cancel, handler: { (UIAlertAction) in
-                let pageObj = SubcriptionDetailPage()
-                pageObj.isTabBar = true
-                self.delegate.navigationController.pushViewController(pageObj, animated: true)
-            }))
-            self.present(alert, animated: true, completion: nil)
-        }) { (failure) in
-            Utility.shared.stopAnimation(viewController: self)
-            self.activityLoader.stopAnimating()
-            self.view.isUserInteractionEnabled = true
-            let pageObj = SubcriptionDetailPage()
-            pageObj.isTabBar = true
-            self.delegate.navigationController.pushViewController(pageObj, animated: true)
+        self.viewModel.subcriptionPayment(user_id: (UserDefaultModule.shared.getUserData()?.user_id ?? ""), subscription_id: "\(self.getSubscriptionID?.id ?? 0)", pay_nonce: "\(token)", currency_code: cSymbol,type: type,  onSuccess: { [weak self] _ in
+            self?.completeSubscriptionFlow()
+        }) { [weak self] _ in
+            self?.finishSubscriptionWithFailure()
         }
      }
 }

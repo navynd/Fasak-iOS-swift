@@ -53,9 +53,9 @@ class FilterDataModel: Codable {
         self.location = location
         self.lat = lat
         self.long = long
-        self.city = location
-        self.state = lat
-        self.country = long
+        self.city = city
+        self.state = state
+        self.country = country
         self.isDistanceSlider = isDistanceSlider
         self.itsTop = itsTop
         self.itsToptittle = itsToptittle
@@ -136,8 +136,52 @@ class FilterDataModel: Codable {
         else if sorting_id == "urgent" {
             return "5"
         }
+        else if sorting_id == "near_me" {
+            return "6"
+        }
+        else if sorting_id == "" {
+            let trimmedLoc = location.trimmingCharacters(in: .whitespacesAndNewlines)
+            let parts = trimmedLoc.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            let hasGranularLocation = !trimmedLoc.isEmpty &&
+                trimmedLoc.lowercased() != "worldwide" &&
+                trimmedLoc.lowercased() != CURRENT_LOCATION.lowercased() &&
+                !lat.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                parts.count >= 3
+            let nearbyByDefault = ADMIN_VIEW_MODEL.adminModel?.result.locationSort == "1" ||
+                (ADMIN_VIEW_MODEL.adminModel?.result.nearbymeHomepage ?? false)
+            if hasGranularLocation && nearbyByDefault {
+                return "6"
+            }
+            return "1"
+        }
         else {
-            return "Recently Posted"
+            return "1"
+        }
+    }
+
+    /// Computes expected default and maximum distance (in km) from location granularity:
+    /// 1 field (Country) -> 3000 km, 2 fields (State, Country) -> 500 km,
+    /// 3+ fields (City/Area, State, Country) -> Admin default (`admin_filterdistance`, e.g. 5 km), max >= 50 km.
+    static func distanceRule(for location: String?) -> (defaultKm: String, maxKm: Float, fieldCount: Int) {
+        let trimmed = (location ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed.lowercased() == "worldwide" || trimmed.lowercased() == CURRENT_LOCATION.lowercased() {
+            return ("", 3000, 0)
+        }
+        let parts = trimmed.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        switch parts.count {
+        case 0:
+            return ("", 3000, 0)
+        case 1:
+            return ("3000", 3000, 1)
+        case 2:
+            return ("500", 500, 2)
+        default:
+            let adminDefault = ADMIN_VIEW_MODEL.adminModel?.result.adminFilterDistance ?? ""
+            let fallbackAdmin = ADMIN_VIEW_MODEL.adminModel?.result.distance ?? "5"
+            let defaultKm = adminDefault.isEmpty ? (fallbackAdmin.isEmpty ? "5" : fallbackAdmin) : adminDefault
+            let maxStr = ADMIN_VIEW_MODEL.productBeforeModel?.result.distance ?? ADMIN_VIEW_MODEL.adminModel?.result.distance ?? "50"
+            let maxKm = max(Float(maxStr) ?? 50, max(Float(defaultKm) ?? 5, 50))
+            return (defaultKm, maxKm, parts.count)
         }
     }
 }

@@ -34,17 +34,7 @@ class TabbarController: UITabBarController, UITabBarControllerDelegate {
     }
 
     func loadAds() {
-        interstitial = nil
-        let request = GADRequest()
-        print("checking the inters \(INTERESTITIAL_KEY)")
-        GADInterstitialAd.load(withAdUnitID:INTERESTITIAL_KEY, request: request, completionHandler: { [self] ad, error in
-            if let error = error {
-                print("Failed to load interstitial ad with error: \(error.localizedDescription)")
-                return
-            }
-            interstitial = ad
-            interstitial?.fullScreenContentDelegate = self
-        })
+        InterstitialAdManager.shared.preload()
     }
     
     override func viewDidAppear(_ animated: Bool) {
@@ -191,6 +181,8 @@ class TabbarController: UITabBarController, UITabBarControllerDelegate {
         
         if #available(iOS 13.0, *) {
             let appearance = UITabBarAppearance()
+            appearance.configureWithOpaqueBackground()
+            appearance.backgroundColor = .white
             appearance.stackedLayoutAppearance.normal.titleTextAttributes = normalAttributes
             appearance.stackedLayoutAppearance.selected.titleTextAttributes = selectedAttributes
             appearance.inlineLayoutAppearance.normal.titleTextAttributes = normalAttributes
@@ -491,48 +483,21 @@ extension TabbarController: SearchDelegate, CategoryDelegate, FilterDelegate {
 
 extension TabbarController: GADFullScreenContentDelegate {
     func loadIntesterialAd() {
-        if interstitial != nil {
-            DispatchQueue.main.asyncAfter(deadline: .now()+0.01) {
-                self.presentInterstitialAds()
-            }
-        } else {
-            let request = GADRequest()
-            GADInterstitialAd.load(withAdUnitID:INTERESTITIAL_KEY, request: request, completionHandler: { [self] ad, error in
-                if let error = error {
-                    print("Failed to load interstitial ad with error: \(error.localizedDescription)")
-                    return
-                }
-                interstitial = ad
-            })
-        
-            interstitial?.fullScreenContentDelegate = self
-            DispatchQueue.main.asyncAfter(deadline: .now()+0.01) {
-                self.presentInterstitialAds()
-            }
-        }
+        InterstitialAdManager.shared.presentIfEnabled(from: self)
     }
-    
+
     /// Tells the delegate that the ad failed to present full screen content.
     func ad(_ ad: GADFullScreenPresentingAd, didFailToPresentFullScreenContentWithError error: Error) {
         print("Ad did fail to present full screen content.\(error.localizedDescription)")
-        presentInterstitialAds()
     }
 
     /// Tells the delegate that the ad dismissed full screen content.
     func adDidDismissFullScreenContent(_ ad: GADFullScreenPresentingAd) {
-      print("Ad did dismiss full screen content.")
+        print("Ad did dismiss full screen content.")
     }
+
     func presentInterstitialAds() {
-        if interstitial != nil {
-            print("Ad was ready")
-            interstitial?.present(fromRootViewController: self)
-          } else {
-            DispatchQueue.main.asyncAfter(deadline: .now()+0.2) {
-                self.loadAds()
-                self.presentInterstitialAds()
-            }
-            print("Ad wasn't ready")
-          }
+        InterstitialAdManager.shared.presentIfEnabled(from: self)
     }
 }
 

@@ -225,14 +225,15 @@ extension MyExchangeViewController: UITableViewDelegate, UITableViewDataSource {
 extension MyExchangeViewController: ExchangeDetailsDelgate {
     func updateExchangeStatus(_ status: String) {
         self.loadData()
-        var selectedIndex = 0
+        var selectedIndex = self.view.tag == 1 ? 1 : 0
         if status == "accept" {
-            selectedIndex = 0
+            // Keep accepted exchange in Incoming/Outgoing rather than moving to Sold/Success
+            selectedIndex = (self.view.tag == 1) ? 1 : 0
         }
         else if status == "success" {
             selectedIndex = 2
         }
-        else if status == "decline" || status == "cancel" || status == "failed"{
+        else if status == "decline" || status == "cancel" || status == "failed" {
             selectedIndex = 3
         }
         DispatchQueue.main.async {

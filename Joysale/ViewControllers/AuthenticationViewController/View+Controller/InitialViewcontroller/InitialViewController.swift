@@ -165,12 +165,14 @@ class InitialViewController: UIViewController {
     }
     
     @IBAction func mobileLoginAct(_ sender: UIButton) {
-      
-        UINavigationBar.appearance().tintColor = UIColor(named: "whitecolor")
-        let phoneProvider = FUIAuth.defaultAuthUI()?.providers.first as! FUIPhoneAuth
-        phoneProvider.signIn(withPresenting: self, phoneNumber: nil)
-  
-         
+        PhoneVerificationViewController.present(from: self, firebaseFallback: {
+            UINavigationBar.appearance().tintColor = UIColor(named: "whitecolor")
+            if let phoneProvider = FUIAuth.defaultAuthUI()?.providers.first as? FUIPhoneAuth {
+                phoneProvider.signIn(withPresenting: self, phoneNumber: nil)
+            }
+        }) { [weak self] _, strippedPhone in
+            self?.completeMobileLogin(phone: strippedPhone)
+        }
     }
     @IBAction func authenticationButtonAct(_ sender: UIButton) {
         if sender == loginButton {
@@ -376,9 +378,32 @@ extension InitialViewController: ASAuthorizationControllerPresentationContextPro
 }
 
 extension InitialViewController: FUIAuthDelegate {
+    private func completeMobileLogin(phone: String) {
+        Utility.shared.startAnimation(viewController: self)
+        self.viewModel.MobileLogin(phone: phone, onSuccess: { (success) in
+            Utility.shared.stopAnimation(viewController: self)
+            if success {
+                self.delegate.initVC(initialView: TabbarController())
+            }
+            else {
+                var message = ""
+                if self.viewModel.loginModel?.message ?? "" == "Your account has been deleted. If you want to recover your account. Kindly contact the Admin."{
+                    message = "Account has been deleted"
+                }else if self.viewModel.loginModel?.message ?? "" == "User not registered yet"{
+                    message = "new_message"
+                }else {
+                    message = self.viewModel.loginModel?.message ?? ""
+                }
+                let alert = UIAlertController(title: nil, message: getLanguage[message] ?? message, preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "", style: .cancel, handler: nil))
+                self.present(alert, animated: true, completion: nil)
+            }
+        }) { (failure) in
+            Utility.shared.stopAnimation(viewController: self)
+        }
+    }
+
     func authUI(_ authUI: FUIAuth, didSignInWith authDataResult: AuthDataResult?, error: Error?) {
-        
-        
         print(error?.localizedDescription ?? "")
         if authDataResult?.user != nil{
             if authDataResult?.user.phoneNumber != nil{
@@ -386,34 +411,8 @@ extension InitialViewController: FUIAuthDelegate {
                 do {
                     let phoneNumbers = try phoneNumberKit.parse(authDataResult?.user.phoneNumber ?? "")
                     print("Phone Number -->\(String(describing: (authDataResult?.user.phoneNumber)))")
-                    self.viewModel.MobileLogin(phone: "\(phoneNumbers.countryCode)\(phoneNumbers.nationalNumber)", onSuccess: { (success) in
-                        Utility.shared.stopAnimation(viewController: self)
-                        if success {
-                            self.delegate.initVC(initialView: TabbarController())
-                        }
-                        else {
-                            //let alert = UIAlertController(title: "message", message: getLanguage[self.viewModel.loginModel?.message ?? "kindly signup your mobile number"] ?? "kindly signup your mobile number" , preferredStyle: .alert)
-
-                            //                            alert.message = (self.viewModel.loginModel?.message ?? "")
-                            var message = ""
-                            if self.viewModel.loginModel?.message ?? "" == "Your account has been deleted. If you want to recover your account. Kindly contact the Admin."{
-                                
-                                message = "Account has been deleted"
-                                
-                            }else if self.viewModel.loginModel?.message ?? "" == "User not registered yet"{
-                                message = "new_message"
-                            }else {
-                                message = self.viewModel.loginModel?.message ?? ""
-                            }
-                            let alert = UIAlertController(title: nil, message: getLanguage[message],preferredStyle: .alert)
-                            
-                            alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "", style: .cancel, handler: { (UIAlertAction) in
-                            }))
-                            self.present(alert, animated: true, completion: nil)
-                        }
-                    }) { (failure) in
-                        Utility.shared.stopAnimation(viewController: self)
-                    }                }
+                    self.completeMobileLogin(phone: "\(phoneNumbers.countryCode)\(phoneNumbers.nationalNumber)")
+                }
                 catch {
                     print("Generic parser error")
                 }

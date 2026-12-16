@@ -142,46 +142,36 @@ class FilterViewController: UIViewController, UITextFieldDelegate {
         }
     }
     @IBAction func saveButtonAct(_ sender: UIButton) {
-        // Price validation (matches Objective-C lines 2599-2641)
+        // Price validation
         if let cell = self.tableView.cellForRow(at: IndexPath(row: 0, section: 2)) as? FilterTableViewCell {
-            let minText = cell.minPriceTextField?.text ?? ""
-            let maxText = cell.maxPriceTextField?.text ?? ""
+            var minText = (cell.minPriceTextField?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            var maxText = (cell.maxPriceTextField?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             
-            // Auto-fill missing values
+            // Auto-fill missing bound when only one price field is entered
             if minText.isEmpty && !maxText.isEmpty {
                 cell.minPriceTextField?.text = "0"
+                minText = "0"
                 minimumPrice = 0
             } else if maxText.isEmpty && !minText.isEmpty {
                 cell.maxPriceTextField?.text = "999,99,99,999"
-                maximumPrice = 999999999999
+                maxText = "9999999999"
+                maximumPrice = 9999999999
             }
             
-            // Validate: Check if min is empty when max is not
-            if minText.isEmpty && !maxText.isEmpty {
-                let alert = UIAlertController(title: getLanguage["alert"] ?? "Alert", 
-                                             message: "Enter the Minimum price", 
-                                             preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "OK", 
-                                             style: .destructive, 
-                                             handler: nil))
-                self.present(alert, animated: true, completion: nil)
-                return
+            let minDigits = minText.replacingOccurrences(of: ",", with: "")
+            let maxDigits = maxText.replacingOccurrences(of: ",", with: "")
+            if let parsedMin = Int64(minDigits) {
+                minimumPrice = parsedMin
+            }
+            if let parsedMax = Int64(maxDigits) {
+                maximumPrice = parsedMax
+            }
+            if !minDigits.isEmpty || !maxDigits.isEmpty {
+                FILTER_DATA.Price = "\(minimumPrice)-\(maximumPrice)"
             }
             
-            // Validate: Check if max is empty when min is not
-            if !minText.isEmpty && maxText.isEmpty {
-                let alert = UIAlertController(title: getLanguage["alert"] ?? "Alert", 
-                                             message: "Enter the Maximum price", 
-                                             preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "OK", 
-                                             style: .destructive, 
-                                             handler: nil))
-                self.present(alert, animated: true, completion: nil)
-                return
-            }
-            
-            // Validate: Maximum price should be greater than Minimum price
-            if maximumPrice < minimumPrice {
+            // Validate: Maximum price should be greater than or equal to Minimum price
+            if !minDigits.isEmpty && !maxDigits.isEmpty && maximumPrice < minimumPrice {
                 let alert = UIAlertController(title: getLanguage["error"] ?? "Error", 
                                              message: "Maximum price should greater than Minimum price", 
                                              preferredStyle: .alert)
@@ -228,9 +218,8 @@ class FilterViewController: UIViewController, UITextFieldDelegate {
         var options = SORTBYARRAY
         
         if !shouldShowNearMeOption() {
-            // Remove "near_me" from options
-            let nearMeKey = getLanguage["near_me"] ?? "Near by me"
-            options = options.filter { $0 != nearMeKey }
+            // Remove "near_me" option key from SORTBYARRAY
+            options = options.filter { $0 != "near_me" }
         }
         
         return options
@@ -741,16 +730,18 @@ extension FilterViewController: SearchDelegate, CategoryDelegate, ProductConditi
     
     // Update Location Data
     func locationAct(city: String, state: String, country: String, countryCode: String,lat: String, long: String, location: String) {
-        if location == "worldwide" || location.lowercased() == CURRENT_LOCATION.lowercased(){
-            print("hii")
-            FILTER_DATA.distance = ""
-        }
+        let rule = FilterDataModel.distanceRule(for: location)
+        FILTER_DATA.distance = rule.defaultKm
+        FILTER_DATA.isDistanceSlider = false
         FILTER_DATA.location = location
         FILTER_DATA.city = city
         FILTER_DATA.state = state
         FILTER_DATA.country = country
         FILTER_DATA.lat = lat
         FILTER_DATA.long = long
+        if !shouldShowNearMeOption() && FILTER_DATA.sorting_id == "near_me" {
+            FILTER_DATA.sorting_id = "recent"
+        }
         self.tableView.reloadData()
     }
     func updateSearchData(_ searchData: FilterDataModel) {

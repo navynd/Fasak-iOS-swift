@@ -287,6 +287,13 @@ class CameraViewController: UIViewController {
         if self.value == "true" {
         
         if self.selectedImageArray.count <= 5 && self.selectedImageArray.count > 0 {
+            let postInterstitialEnabled = (ADMIN_VIEW_MODEL.adminModel?.result.postingNewAdInterstitialAds ?? "").lowercased() == "enable" ||
+                (ADMIN_VIEW_MODEL.adminModel?.result.industrialAdsEnabled ?? false)
+            InterstitialAdManager.shared.presentIfEnabled(
+                from: self,
+                unitID: ADMIN_VIEW_MODEL.adminModel?.result.postingNewAdInterstitialAdsKey,
+                featureEnabled: postInterstitialEnabled
+            )
             if isTabBar {
                 self.setStatusBarBackgroundColor(color: UIColor(named: "AppThemeColor") ?? .black)
                 let pageObj = AddProductViewController()
@@ -337,13 +344,31 @@ class CameraViewController: UIViewController {
     }
     
     @IBAction func galleryButtonAct(_ sender: UIButton) {
+        let status: PHAuthorizationStatus
+        if #available(iOS 14, *) {
+            status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        } else {
+            status = PHPhotoLibrary.authorizationStatus()
+        }
+        if status == .denied || status == .restricted {
+            let alert = UIAlertController(title: getLanguage["alert"] ?? "Alert", message: getLanguage["Not have permission to access camera"] ?? "Please allow Photo Library access in Settings.", preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: getLanguage["allow"] ?? "Settings", style: .default) { _ in
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url, options: [:], completionHandler: nil)
+                }
+            })
+            alert.addAction(UIAlertAction(title: getLanguage["cancel"] ?? "Cancel", style: .cancel, handler: nil))
+            present(alert, animated: true, completion: nil)
+            return
+        }
+
         let picker = AssetsPickerViewController()
         picker.pickerDelegate = self
         picker.pickerConfig.assetIsShowCameraButton = false
         picker.pickerConfig.selectedAssets = [PHAsset]()
         let options = PHFetchOptions()
         options.predicate = NSPredicate(format: "mediaType = %d", PHAssetMediaType.image.rawValue)
-        options.sortDescriptors = [NSSortDescriptor(key: "duration", ascending: true)]
+        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
         picker.pickerConfig.assetFetchOptions = [
             .smartAlbum: options,
             .album: options
@@ -564,26 +589,46 @@ extension CameraViewController: ImageDelegate {
 }
 extension CameraViewController: AssetsPickerViewControllerDelegate {
     
-    func assetsPickerCannotAccessPhotoLibrary(controller: AssetsPickerViewController) {}
+    func assetsPickerCannotAccessPhotoLibrary(controller: AssetsPickerViewController) {
+        controller.dismiss(animated: true, completion: nil)
+    }
     func assetsPickerDidCancel(controller: AssetsPickerViewController) {}
     func assetsPicker(controller: AssetsPickerViewController, selected assets: [PHAsset]) {
-        let imageManager = {
-            return PHCachingImageManager()
-        }()
-        for i in 0..<assets.count {
-            imageManager.requestImageData(for: assets[i], options: nil) { (data,message, imageOrientation, info) in
+        guard !assets.isEmpty else { return }
+        let imageManager = PHCachingImageManager()
+        let requestOptions = PHImageRequestOptions()
+        requestOptions.isNetworkAccessAllowed = true
+        requestOptions.deliveryMode = .highQualityFormat
+        requestOptions.isSynchronous = false
+
+        let group = DispatchGroup()
+        var loadedImages: [UIImage] = []
+        let remainingSlots = max(0, 5 - self.selectedImageArray.count)
+        let targetAssets = Array(assets.prefix(remainingSlots))
+
+        for asset in targetAssets {
+            group.enter()
+            imageManager.requestImageDataAndOrientation(for: asset, options: requestOptions) { (data, _, _, _) in
                 if let imageData = data, let image = UIImage(data: imageData) {
-                    self.imageArray.append(AddProductImageModel(isUploaded: false, image: image, imageUrl: ""))
-                    self.selectedImageArray.append(AddProductImageModel(isUploaded: false, image: image, imageUrl: ""))
-                    if i == (assets.count-1) {
-                        DispatchQueue.main.async {
-                            self.collectionView.reloadData()
-                        }
+                    DispatchQueue.main.async {
+                        loadedImages.append(image)
+                        group.leave()
                     }
+                } else {
+                    group.leave()
                 }
             }
         }
-        // do your job with selected assets
+        group.notify(queue: .main) { [weak self] in
+            guard let self = self else { return }
+            for image in loadedImages where self.selectedImageArray.count < 5 {
+                let model = AddProductImageModel(isUploaded: false, image: image, imageUrl: "")
+                self.imageArray.append(model)
+                self.selectedImageArray.append(model)
+            }
+            self.nextButton.isUserInteractionEnabled = !self.selectedImageArray.isEmpty
+            self.collectionView.reloadData()
+        }
     }
     func assetsPicker(controller: AssetsPickerViewController, shouldSelect asset: PHAsset, at indexPath: IndexPath) -> Bool {
         if controller.selectedAssets.count >= 5 {

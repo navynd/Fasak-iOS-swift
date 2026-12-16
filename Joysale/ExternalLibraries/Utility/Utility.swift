@@ -210,14 +210,13 @@ extension UINavigationController {
     func NavigationBarWithBackButtonAndTitle(title: String, fColor: String, fontName: UIFont?, imageName: String?, isLeft: Bool, vc: UIViewController, transparantView: Bool) {
         let barButton = UIButton(type: UIButton.ButtonType.custom)
         barButton.addTarget(self, action: #selector(barButtonAct(_:)), for: .touchUpInside)
-        barButton.frame = CGRect(x: 0, y: 0, width: 25, height: 25)
-        barButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
+        barButton.frame = CGRect(x: 0, y: 0, width: 44, height: 44)
+        barButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        barButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        barButton.contentHorizontalAlignment = .left
+        barButton.imageEdgeInsets = UIEdgeInsets(top: 10, left: 0, bottom: 10, right: 20)
         if UserDefaultModule.shared.getAppLanguage().capitalized == "Arabic" || UserDefaultModule.shared.getAppLanguage().capitalized == "Urdu"  {
-            barButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: -6, bottom: 0, right: 6)
             barButton.transform = CGAffineTransform(scaleX: -1, y: 1)
-        }
-        else {
-            barButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: -6, bottom: 0, right: 6)
         }
         
         barButton.setImage(UIImage(named: imageName ?? "detail_back")?.imageFlippedForRightToLeftLayoutDirection(), for: .normal)
@@ -270,15 +269,14 @@ extension UINavigationController {
     func customRightBarButtonView(title: String, fColor: String, fontName: UIFont?, imageName: String?, isLeft: Bool, vc: UIViewController, transparantView: Bool,Filter:Bool = false) {
         let barButton = UIButton(type: UIButton.ButtonType.custom)
         barButton.addTarget(self, action: #selector(barButtonAct(_:)), for: .touchUpInside)
-        barButton.frame = CGRect(x: 0, y: 0, width: 25, height: 25)
+        barButton.frame = CGRect(x: 0, y: 0, width: 44, height: 44)
+        barButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        barButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        barButton.contentHorizontalAlignment = isLeft ? .left : .right
         if UserDefaultModule.shared.getAppLanguage().capitalized == "Arabic" || UserDefaultModule.shared.getAppLanguage().capitalized == "Urdu"  {
-            barButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: -6)
             if !Filter{
                 barButton.transform = CGAffineTransform(scaleX: -1, y: 1)
             }
-        }
-        else {
-            barButton.contentEdgeInsets = UIEdgeInsets(top: 0, left: -6, bottom: 0, right: 6)
         }
         
         if (imageName != "" && imageName != nil){

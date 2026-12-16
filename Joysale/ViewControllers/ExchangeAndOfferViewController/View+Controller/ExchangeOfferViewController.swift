@@ -7,8 +7,10 @@
 //
 
 import UIKit
+import GoogleMobileAds
 
 class ExchangeOfferViewController: UIViewController {
+    private var offerBannerView: GADBannerView?
     
     @IBOutlet weak var activityIndicatorView: UIActivityIndicatorView!
     @IBOutlet weak var stackViewBottomConst: NSLayoutConstraint!
@@ -54,6 +56,35 @@ class ExchangeOfferViewController: UIViewController {
         self.descTextView.textContainer.lineFragmentPadding = 0
         self.view.isUserInteractionEnabled = true
 //        self.view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.dismissViewAct)))
+        self.loadOfferBannerAd()
+    }
+
+    private func loadOfferBannerAd() {
+        let admin = ADMIN_VIEW_MODEL.adminModel?.result
+        let enabled = ((admin?.adsenseEnable ?? 0) == 1 || (admin?.googleAds ?? "").lowercased() == "enable") && !BANNNER_ID.isEmpty
+        guard enabled, let contentStack = self.sendButton.superview?.superview?.superview as? UIStackView else { return }
+
+        let bannerContainer = UIView()
+        bannerContainer.backgroundColor = .white
+        bannerContainer.layer.borderColor = UIColor.lightGray.cgColor
+        bannerContainer.layer.borderWidth = 1
+        bannerContainer.layer.cornerRadius = 4
+        bannerContainer.clipsToBounds = true
+        bannerContainer.translatesAutoresizingMaskIntoConstraints = false
+        bannerContainer.heightAnchor.constraint(equalToConstant: 52).isActive = true
+
+        let banner = GADBannerView(adSize: GADAdSizeBanner)
+        banner.adUnitID = BANNNER_ID
+        banner.rootViewController = self
+        banner.translatesAutoresizingMaskIntoConstraints = false
+        bannerContainer.addSubview(banner)
+        NSLayoutConstraint.activate([
+            banner.centerXAnchor.constraint(equalTo: bannerContainer.centerXAnchor),
+            banner.centerYAnchor.constraint(equalTo: bannerContainer.centerYAnchor)
+        ])
+        contentStack.addArrangedSubview(bannerContainer)
+        banner.load(GADRequest())
+        self.offerBannerView = banner
     }
     @objc func dismissViewAct() {
         self.dismiss(animated: true, completion: nil)

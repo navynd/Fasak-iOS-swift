@@ -7,6 +7,7 @@
 //
 
 import UIKit
+import FirebaseAuth
 import FirebaseAuthUI
 import FirebasePhoneAuthUI
 import PhoneNumberKit
@@ -279,9 +280,15 @@ extension SignupViewController: UITextFieldDelegate {
     func textFieldDidBeginEditing(_ textField: UITextField) {
 
         if textField == mobileTextField {
-            UINavigationBar.appearance().tintColor = UIColor(named: "whitecolor")
-            let phoneProvider = FUIAuth.defaultAuthUI()?.providers.first as! FUIPhoneAuth
-            phoneProvider.signIn(withPresenting: self, phoneNumber: nil)
+            textField.resignFirstResponder()
+            PhoneVerificationViewController.present(from: self, firebaseFallback: {
+                UINavigationBar.appearance().tintColor = UIColor(named: "whitecolor")
+                if let phoneProvider = FUIAuth.defaultAuthUI()?.providers.first as? FUIPhoneAuth {
+                    phoneProvider.signIn(withPresenting: self, phoneNumber: nil)
+                }
+            }) { [weak self] fullE164, strippedPhone in
+                self?.applyVerifiedPhone(fullE164: fullE164, strippedPhone: strippedPhone)
+            }
         }
         
     }
@@ -311,6 +318,11 @@ extension SignupViewController: UITextFieldDelegate {
 }
 
 extension SignupViewController: FUIAuthDelegate {
+    fileprivate func applyVerifiedPhone(fullE164: String, strippedPhone: String) {
+        self.mobileTextField.text = fullE164
+        self.mobileNo = strippedPhone
+    }
+
     func authUI(_ authUI: FUIAuth, didSignInWith authDataResult: AuthDataResult?, error: Error?) {
         print(error?.localizedDescription ?? "")
         if error == nil {
@@ -318,14 +330,14 @@ extension SignupViewController: FUIAuthDelegate {
             let phoneNumberKit = PhoneNumberKit()
             do {
                 let phoneNumbers = try phoneNumberKit.parse(authDataResult?.user.phoneNumber ?? "")
-                self.mobileTextField.text = "+\(phoneNumbers.countryCode)\(phoneNumbers.nationalNumber)"
-                self.mobileNo = "\(phoneNumbers.countryCode)\(phoneNumbers.nationalNumber)"
+                self.applyVerifiedPhone(
+                    fullE164: "+\(phoneNumbers.countryCode)\(phoneNumbers.nationalNumber)",
+                    strippedPhone: "\(phoneNumbers.countryCode)\(phoneNumbers.nationalNumber)"
+                )
             }
             catch {
                 print("Generic parser error")
             }
-        }
-        else {
         }
     }
     
@@ -333,6 +345,394 @@ extension SignupViewController: FUIAuthDelegate {
         print(error?.localizedDescription ?? "")
     }
     
+}
+
+/// Shared native Phone/OTP verification controller supporting VerifyKit-parity mode
+/// (`.oneTimeCode` SMS QuickType auto-fill, `verifykit_manual_block` enforcement,
+/// and clean phone-number reset on Back / Change Number) and Firebase Phone Auth.
+final class PhoneVerificationViewController: UIViewController, UITextFieldDelegate {
+
+    var onVerified: ((_ fullE164: String, _ countryAndNational: String) -> Void)?
+    var onCancel: (() -> Void)?
+
+    private var verificationID: String?
+    private var lastVerifiedNumber: String = ""
+    private var resendSecondsRemaining: Int = 0
+    private var resendTimer: Timer?
+
+    private let titleLabel = UILabel()
+    private let subtitleLabel = UILabel()
+    private let phoneStepStack = UIStackView()
+    private let countryCodeField = UITextField()
+    private let phoneNumberField = UITextField()
+    private let sendOtpButton = UIButton(type: .system)
+
+    private let otpStepStack = UIStackView()
+    private let targetPhoneLabel = UILabel()
+    private let changeNumberButton = UIButton(type: .system)
+    private let otpTextField = UITextField()
+    private let otpHintLabel = UILabel()
+    private let verifyOtpButton = UIButton(type: .system)
+    private let resendOtpButton = UIButton(type: .system)
+    private let statusLabel = UILabel()
+    private let spinner = UIActivityIndicatorView(style: .medium)
+
+    static func present(from presenter: UIViewController, firebaseFallback: () -> Void, onVerified: @escaping (_ fullE164: String, _ countryAndNational: String) -> Void) {
+        let mode = (ADMIN_VIEW_MODEL.adminModel?.result.phoneloginoption ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if mode == "firebaselogin" {
+            firebaseFallback()
+            return
+        }
+        let vc = PhoneVerificationViewController()
+        vc.onVerified = onVerified
+        let nav = UINavigationController(rootViewController: vc)
+        nav.modalPresentationStyle = .fullScreen
+        presenter.present(nav, animated: true)
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        setupUI()
+        resetToPhoneEntry(clearNumber: false)
+    }
+
+    deinit {
+        resendTimer?.invalidate()
+    }
+
+    private func setupUI() {
+        view.backgroundColor = UIColor(named: "whitecolor") ?? .systemBackground
+        title = getLanguage["verify_mobile_number"] ?? "Verify Mobile Number"
+
+        let backTitle = getLanguage["back"] ?? "Back"
+        navigationItem.leftBarButtonItem = UIBarButtonItem(title: backTitle, style: .plain, target: self, action: #selector(handleBack))
+
+        let scrollView = UIScrollView()
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(scrollView)
+
+        let container = UIStackView()
+        container.axis = .vertical
+        container.spacing = 16
+        container.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.addSubview(container)
+
+        NSLayoutConstraint.activate([
+            scrollView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+
+            container.topAnchor.constraint(equalTo: scrollView.topAnchor, constant: 28),
+            container.leadingAnchor.constraint(equalTo: scrollView.leadingAnchor, constant: 24),
+            container.trailingAnchor.constraint(equalTo: scrollView.trailingAnchor, constant: -24),
+            container.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor, constant: -24),
+            container.widthAnchor.constraint(equalTo: scrollView.widthAnchor, constant: -48)
+        ])
+
+        titleLabel.text = getLanguage["mobile_verification"] ?? "Mobile Verification"
+        titleLabel.font = UIFont(name: APP_FONT_BOLD, size: 24) ?? .boldSystemFont(ofSize: 24)
+        titleLabel.textColor = UIColor(named: "appblackcolor") ?? .label
+        container.addArrangedSubview(titleLabel)
+
+        subtitleLabel.text = "Enter your mobile number to receive a 6-digit SMS verification code."
+        subtitleLabel.font = UIFont(name: APP_FONT_REGULAR, size: 14) ?? .systemFont(ofSize: 14)
+        subtitleLabel.textColor = UIColor(named: "SignSignupTextColor") ?? .secondaryLabel
+        subtitleLabel.numberOfLines = 0
+        container.addArrangedSubview(subtitleLabel)
+
+        // Step 1: Phone entry
+        phoneStepStack.axis = .vertical
+        phoneStepStack.spacing = 14
+
+        let phoneRow = UIStackView()
+        phoneRow.axis = .horizontal
+        phoneRow.spacing = 10
+
+        countryCodeField.text = defaultCountryDialCode()
+        countryCodeField.keyboardType = .phonePad
+        countryCodeField.textAlignment = .center
+        countryCodeField.borderStyle = .roundedRect
+        countryCodeField.font = UIFont(name: APP_FONT_REGULAR, size: 16) ?? .systemFont(ofSize: 16)
+        countryCodeField.widthAnchor.constraint(equalToConstant: 78).isActive = true
+        countryCodeField.heightAnchor.constraint(equalToConstant: 48).isActive = true
+
+        phoneNumberField.placeholder = getLanguage["mobile"] ?? "Mobile Number"
+        phoneNumberField.keyboardType = .numberPad
+        phoneNumberField.textContentType = .telephoneNumber
+        phoneNumberField.borderStyle = .roundedRect
+        phoneNumberField.font = UIFont(name: APP_FONT_REGULAR, size: 16) ?? .systemFont(ofSize: 16)
+        phoneNumberField.heightAnchor.constraint(equalToConstant: 48).isActive = true
+
+        phoneRow.addArrangedSubview(countryCodeField)
+        phoneRow.addArrangedSubview(phoneNumberField)
+        phoneStepStack.addArrangedSubview(phoneRow)
+
+        stylePrimaryButton(sendOtpButton, title: getLanguage["send_otp"] ?? "Send OTP")
+        sendOtpButton.addTarget(self, action: #selector(sendOtpTapped), for: .touchUpInside)
+        phoneStepStack.addArrangedSubview(sendOtpButton)
+        container.addArrangedSubview(phoneStepStack)
+
+        // Step 2: OTP entry (.oneTimeCode)
+        otpStepStack.axis = .vertical
+        otpStepStack.spacing = 14
+
+        let targetRow = UIStackView()
+        targetRow.axis = .horizontal
+        targetRow.spacing = 8
+        targetPhoneLabel.font = UIFont(name: APP_FONT_REGULAR, size: 14) ?? .systemFont(ofSize: 14)
+        targetPhoneLabel.textColor = UIColor(named: "AppTextColor") ?? .label
+        targetPhoneLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
+        changeNumberButton.setTitle("Change Number", for: .normal)
+        changeNumberButton.setTitleColor(UIColor(named: "AppThemeColor") ?? .systemBlue, for: .normal)
+        changeNumberButton.titleLabel?.font = UIFont(name: APP_FONT_BOLD, size: 14) ?? .boldSystemFont(ofSize: 14)
+        changeNumberButton.addTarget(self, action: #selector(changeNumberTapped), for: .touchUpInside)
+
+        targetRow.addArrangedSubview(targetPhoneLabel)
+        targetRow.addArrangedSubview(changeNumberButton)
+        otpStepStack.addArrangedSubview(targetRow)
+
+        otpTextField.placeholder = "6-digit OTP"
+        otpTextField.keyboardType = .numberPad
+        otpTextField.textContentType = .oneTimeCode
+        otpTextField.textAlignment = .center
+        otpTextField.borderStyle = .roundedRect
+        otpTextField.font = UIFont.monospacedDigitSystemFont(ofSize: 22, weight: .semibold)
+        otpTextField.heightAnchor.constraint(equalToConstant: 52).isActive = true
+        otpTextField.delegate = self
+        otpStepStack.addArrangedSubview(otpTextField)
+
+        let manualBlocked = ADMIN_VIEW_MODEL.adminModel?.result.verifykitBlockManualOtp ?? false
+        otpHintLabel.font = UIFont(name: APP_FONT_REGULAR, size: 12) ?? .systemFont(ofSize: 12)
+        otpHintLabel.textColor = UIColor(named: "SignSignupTextColor") ?? .secondaryLabel
+        otpHintLabel.numberOfLines = 0
+        otpHintLabel.text = manualBlocked
+            ? "SMS Auto-Fill required: tap the 6-digit code above your keyboard when the SMS arrives."
+            : "Enter the 6-digit OTP or tap the SMS Auto-Fill suggestion above your keyboard."
+        otpStepStack.addArrangedSubview(otpHintLabel)
+
+        stylePrimaryButton(verifyOtpButton, title: getLanguage["verify"] ?? "Verify OTP")
+        verifyOtpButton.addTarget(self, action: #selector(verifyOtpTapped), for: .touchUpInside)
+        otpStepStack.addArrangedSubview(verifyOtpButton)
+
+        resendOtpButton.setTitle("Resend OTP", for: .normal)
+        resendOtpButton.setTitleColor(UIColor(named: "AppThemeColor") ?? .systemBlue, for: .normal)
+        resendOtpButton.addTarget(self, action: #selector(resendOtpTapped), for: .touchUpInside)
+        otpStepStack.addArrangedSubview(resendOtpButton)
+        container.addArrangedSubview(otpStepStack)
+
+        statusLabel.font = UIFont(name: APP_FONT_REGULAR, size: 13) ?? .systemFont(ofSize: 13)
+        statusLabel.textColor = .systemRed
+        statusLabel.numberOfLines = 0
+        statusLabel.isHidden = true
+        container.addArrangedSubview(statusLabel)
+
+        spinner.hidesWhenStopped = true
+        container.addArrangedSubview(spinner)
+    }
+
+    private func defaultCountryDialCode() -> String {
+        let fallback = (ADMIN_VIEW_MODEL.adminModel?.result.defaultPhonenumber ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if fallback.hasPrefix("+") {
+            let digits = String(fallback.dropFirst().prefix(while: { $0.isNumber }))
+            if digits.count >= 1 && digits.count <= 3 {
+                return "+\(digits)"
+            }
+        }
+        return "+91"
+    }
+
+    private func stylePrimaryButton(_ button: UIButton, title: String) {
+        button.setTitle(title, for: .normal)
+        button.backgroundColor = UIColor(named: "AppThemeColor") ?? .systemBlue
+        button.setTitleColor(UIColor(named: "whitecolor") ?? .white, for: .normal)
+        button.titleLabel?.font = UIFont(name: APP_FONT_BOLD, size: 16) ?? .boldSystemFont(ofSize: 16)
+        button.layer.cornerRadius = 8
+        button.heightAnchor.constraint(equalToConstant: 48).isActive = true
+    }
+
+    private func resetToPhoneEntry(clearNumber: Bool) {
+        resendTimer?.invalidate()
+        verificationID = nil
+        statusLabel.isHidden = true
+        otpTextField.text = ""
+        if clearNumber {
+            phoneNumberField.text = ""
+            lastVerifiedNumber = ""
+        }
+        phoneStepStack.isHidden = false
+        otpStepStack.isHidden = true
+        phoneNumberField.becomeFirstResponder()
+    }
+
+    @objc private func handleBack() {
+        // Navigating back from OTP resets entered number first, matching client flow requirement
+        if !otpStepStack.isHidden {
+            resetToPhoneEntry(clearNumber: true)
+            return
+        }
+        phoneNumberField.text = ""
+        dismiss(animated: true) { [weak self] in
+            self?.onCancel?()
+        }
+    }
+
+    @objc private func changeNumberTapped() {
+        resetToPhoneEntry(clearNumber: true)
+    }
+
+    @objc private func sendOtpTapped() {
+        let rawCode = (countryCodeField.text ?? "+91").trimmingCharacters(in: .whitespacesAndNewlines)
+        let codeDigits = rawCode.filter(\.isNumber)
+        let phoneDigits = (phoneNumberField.text ?? "").filter(\.isNumber)
+        guard !codeDigits.isEmpty, phoneDigits.count >= 6 else {
+            showStatus("Please enter a valid mobile number.", isError: true)
+            return
+        }
+        let fullNumber = "+\(codeDigits)\(phoneDigits)"
+        dispatchOtp(to: fullNumber)
+    }
+
+    @objc private func resendOtpTapped() {
+        guard resendSecondsRemaining <= 0, !lastVerifiedNumber.isEmpty else { return }
+        dispatchOtp(to: lastVerifiedNumber)
+    }
+
+    private func dispatchOtp(to fullNumber: String) {
+        setLoading(true)
+        statusLabel.isHidden = true
+        PhoneAuthProvider.provider().verifyPhoneNumber(fullNumber, uiDelegate: nil) { [weak self] verificationID, error in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.setLoading(false)
+                if let error = error {
+                    self.showStatus(error.localizedDescription, isError: true)
+                    return
+                }
+                self.verificationID = verificationID
+                self.lastVerifiedNumber = fullNumber
+                self.targetPhoneLabel.text = "Code sent to \(fullNumber)"
+                self.phoneStepStack.isHidden = true
+                self.otpStepStack.isHidden = false
+                self.otpTextField.text = ""
+                self.otpTextField.becomeFirstResponder()
+                self.startResendCooldown()
+            }
+        }
+    }
+
+    private func startResendCooldown() {
+        resendTimer?.invalidate()
+        resendSecondsRemaining = 30
+        updateResendTitle()
+        resendTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] timer in
+            guard let self = self else { timer.invalidate(); return }
+            self.resendSecondsRemaining -= 1
+            if self.resendSecondsRemaining <= 0 {
+                timer.invalidate()
+            }
+            self.updateResendTitle()
+        }
+    }
+
+    private func updateResendTitle() {
+        if resendSecondsRemaining > 0 {
+            resendOtpButton.isEnabled = false
+            resendOtpButton.setTitle("Resend OTP (\(resendSecondsRemaining)s)", for: .normal)
+        } else {
+            resendOtpButton.isEnabled = true
+            resendOtpButton.setTitle("Resend OTP", for: .normal)
+        }
+    }
+
+    @objc private func verifyOtpTapped() {
+        let code = (otpTextField.text ?? "").filter(\.isNumber)
+        guard let verificationID = verificationID, code.count == 6 else {
+            showStatus("Please enter the 6-digit OTP.", isError: true)
+            return
+        }
+        setLoading(true)
+        statusLabel.isHidden = true
+        let credential = PhoneAuthProvider.provider().credential(withVerificationID: verificationID, verificationCode: code)
+        Auth.auth().signIn(with: credential) { [weak self] authResult, error in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.setLoading(false)
+                if let error = error {
+                    self.showStatus(error.localizedDescription, isError: true)
+                    return
+                }
+                let rawPhone = authResult?.user.phoneNumber ?? self.lastVerifiedNumber
+                let phoneNumberKit = PhoneNumberKit()
+                if let parsed = try? phoneNumberKit.parse(rawPhone) {
+                    let e164 = "+\(parsed.countryCode)\(parsed.nationalNumber)"
+                    let stripped = "\(parsed.countryCode)\(parsed.nationalNumber)"
+                    self.dismiss(animated: true) {
+                        self.onVerified?(e164, stripped)
+                    }
+                } else {
+                    let stripped = rawPhone.filter(\.isNumber)
+                    let e164 = stripped.isEmpty ? rawPhone : "+\(stripped)"
+                    self.dismiss(animated: true) {
+                        self.onVerified?(e164, stripped)
+                    }
+                }
+            }
+        }
+    }
+
+    private func setLoading(_ loading: Bool) {
+        sendOtpButton.isEnabled = !loading
+        verifyOtpButton.isEnabled = !loading
+        if loading {
+            spinner.startAnimating()
+        } else {
+            spinner.stopAnimating()
+        }
+    }
+
+    private func showStatus(_ message: String, isError: Bool) {
+        statusLabel.text = message
+        statusLabel.textColor = isError ? .systemRed : (UIColor(named: "AppThemeColor") ?? .systemGreen)
+        statusLabel.isHidden = false
+    }
+
+    func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
+        guard textField === otpTextField else { return true }
+        let manualBlocked = ADMIN_VIEW_MODEL.adminModel?.result.verifykitBlockManualOtp ?? false
+        if !string.isEmpty {
+            let digitsOnly = string.filter(\.isNumber)
+            if digitsOnly.isEmpty {
+                return false
+            }
+            if manualBlocked && digitsOnly.count == 1 {
+                showStatus("Manual OTP entry is disabled. Tap the SMS Auto-Fill code above your keyboard.", isError: true)
+                return false
+            }
+        }
+        let current = textField.text ?? ""
+        guard let swiftRange = Range(range, in: current) else { return false }
+        let updated = current.replacingCharacters(in: swiftRange, with: string.filter(\.isNumber))
+        if updated.count > 6 {
+            let capped = String(updated.prefix(6))
+            textField.text = capped
+            if capped.count == 6 {
+                DispatchQueue.main.async { [weak self] in
+                    self?.verifyOtpTapped()
+                }
+            }
+            return false
+        }
+        if updated.count == 6 && string.count >= 4 {
+            textField.text = updated
+            DispatchQueue.main.async { [weak self] in
+                self?.verifyOtpTapped()
+            }
+            return false
+        }
+        return true
+    }
 }
 
 

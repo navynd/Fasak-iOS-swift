@@ -113,5 +113,29 @@ class AuthenticationViewModel {
             failure(error?.localizedDescription ?? "")
         }
     }
+
+    /// Resolves a VerifyKit sessionId to its verified phone number via Fasak backend (`api/verifykit`).
+    public func verifyKitSession(sessionId: String, onSuccess success: @escaping (Bool, String) -> Void, onFailure failure: @escaping (String) -> Void) {
+        let parameter: [String: Any] = ["sessionId": sessionId]
+        CallParsingFunction().postDataCall(subURl: VERIFYKIT_URL, params: parameter, onSuccess: { (response) in
+            let phone = response["phoneNumber"].stringValue
+            let status = response["status"].boolValue || !phone.isEmpty
+            success(status, phone)
+        }) { (error) in
+            failure(error?.localizedDescription ?? "")
+        }
+    }
+
+    /// Checks whether a mobile number is already registered (`api/checkmobile`).
+    public func checkMobileNumber(mobileNo: String, onSuccess success: @escaping (Bool, String) -> Void, onFailure failure: @escaping (String) -> Void) {
+        let parameter: [String: Any] = ["mobile_no": mobileNo]
+        CallParsingFunction().postDataCall(subURl: CHECK_MOBILE_URL, params: parameter, onSuccess: { (response) in
+            let status = response["status"].boolValue
+            let message = response["message"].stringValue
+            success(status, message)
+        }) { (error) in
+            failure(error?.localizedDescription ?? "")
+        }
+    }
 }
 

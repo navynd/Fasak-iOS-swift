@@ -44,6 +44,7 @@ class ProfileViewController: UIViewController {
         self.tableView.estimatedSectionHeaderHeight = 50
         self.tableView.sectionFooterHeight = UITableView.automaticDimension
         self.tableView.estimatedSectionFooterHeight = 50
+        self.tableView.backgroundColor = #colorLiteral(red: 0.9567790627, green: 0.9569163918, blue: 0.956749022, alpha: 1)
         /***Addons***/
         self.loadBannerView()
 //        self.changeRTC()
@@ -69,8 +70,11 @@ class ProfileViewController: UIViewController {
     func loadBannerView() {
         self.bannerView.isHidden = false
       
-        if (ADMIN_VIEW_MODEL.adminModel?.result.googleAds ?? "").lowercased() == "enable" {
+        let admin = ADMIN_VIEW_MODEL.adminModel?.result
+        if ((admin?.adsenseEnable ?? 0) == 1 || (admin?.googleAds ?? "").lowercased() == "enable") && !BANNNER_ID.isEmpty {
             // MARK: Banner Ads AddOn
+            self.bannerView.layer.borderColor = UIColor.lightGray.cgColor
+            self.bannerView.layer.borderWidth = 1
             bannerView1 = GADBannerView(adSize: GADAdSizeBanner)
             bannerView1.translatesAutoresizingMaskIntoConstraints = false
             bannerView.addSubview(bannerView1)
@@ -88,8 +92,6 @@ class ProfileViewController: UIViewController {
         } else {
             self.bannerView.isHidden = true
         }
-
-      
     }
     func loadData() {
         monitor.pathUpdateHandler = { pathUpdateHandler in
@@ -132,9 +134,9 @@ class ProfileViewController: UIViewController {
                     if EXCHANGE_MODEL_FLAG {
                         self.profileArr.append("myexchange")
                     }
-                    self.profileArr.append("help")
                     self.profileArr.append("Subscription and Invoice")
                     self.profileArr.append("Invite friends")
+                    self.profileArr.append("help")
                     self.profileArr.append("logout")
                     self.profileArr.append("delete_account")
                    
@@ -330,6 +332,9 @@ extension ProfileViewController: UITableViewDelegate, UITableViewDataSource {
             cell.titleLabel.textColor = UIColor(named: "AppTextColor")
             cell.isHidden = false
             cell.notificationButton.isHidden = true
+            cell.AdsSwitch.isHidden = true
+            cell.ArrowView.isHidden = false
+            cell.AdsSwitch.removeTarget(self, action: #selector(switchChanged(_:)), for: .valueChanged)
             cell.titleLabel.text = getLanguage[self.profileArr[indexPath.section]]
             if self.profileArr[indexPath.section] == "advertise" {
                 cell.arrowImageView.image = #imageLiteral(resourceName: "ad_annocement").withRenderingMode(.alwaysTemplate)
@@ -408,6 +413,7 @@ extension ProfileViewController: UITableViewDelegate, UITableViewDataSource {
         }
 
         if self.profileArr[indexPath.section] == "Subscription and Invoice"{
+            InterstitialAdManager.shared.presentIfEnabled(from: self.delegate.navigationController)
             let pageObj = BillingAndInvoiceViewController()
             self.delegate.navigationController.pushViewController(pageObj, animated: true)
         }

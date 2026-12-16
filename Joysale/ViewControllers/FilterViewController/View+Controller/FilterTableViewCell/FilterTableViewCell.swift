@@ -95,34 +95,36 @@ class FilterTableViewCell: UITableViewCell, UITextFieldDelegate {
          else if section == 1 {
              
              self.distanceFilterStackView.isHidden = false
-             self.slider.maximumValue = (Float(ADMIN_VIEW_MODEL.productBeforeModel?.result.distance ?? "0") ?? 0)
+             let rule = FilterDataModel.distanceRule(for: FILTER_DATA.location)
+             self.slider.minimumValue = 0
+             self.slider.maximumValue = rule.maxKm
              print("\(FILTER_DATA.distance ?? "")")
              
              self.distanceButtonLeadingConst.constant = 0
-             if ((Int(FILTER_DATA.distance) ?? 0) != 0 && FILTER_DATA.location != "" && FILTER_DATA.location.lowercased() != "WorldWide".lowercased()) || (FILTER_DATA.location != "" && FILTER_DATA.location.lowercased() != "WorldWide".lowercased() && !FILTER_DATA.isDistanceSlider) {
-                 if (FILTER_DATA.location != "" && FILTER_DATA.location.lowercased() != "WorldWide".lowercased() && !FILTER_DATA.isDistanceSlider && FILTER_DATA.location.lowercased() != CURRENT_LOCATION.lowercased()) {
-                     print("Distance \((ADMIN_VIEW_MODEL.productBeforeModel?.result.distance ?? "0"))")
-                     FILTER_DATA.distance = (ADMIN_VIEW_MODEL.productBeforeModel?.result.distance ?? "0")
+             if rule.fieldCount > 0 {
+                 if !FILTER_DATA.isDistanceSlider || (FILTER_DATA.distance ?? "").isEmpty {
+                     FILTER_DATA.distance = rule.defaultKm
                  }
-                 else {
-                     //                    print("Distance1 \((ADMIN_VIEW_MODEL.productBeforeModel?.result.distance ?? "0"))")
-                     //
-                     //                    FILTER_DATA.distance = ""
+                 // Clamp if switching from 3000/500 down to city scale
+                 if let distVal = Float(FILTER_DATA.distance ?? ""), distVal > rule.maxKm {
+                     FILTER_DATA.distance = "\(Int(rule.maxKm))"
                  }
                  self.distanceButton.isHidden = false
-                 if FILTER_DATA.distance == ""{
+                 let distInt = Int(FILTER_DATA.distance ?? "") ?? 0
+                 if FILTER_DATA.distance == "" || distInt == 0 {
                      self.distanceButton.isHidden = true
-                 }else{
-                     self.distanceButton.setTitle("\(FILTER_DATA.distance ?? "") km", for: .normal)
+                 } else {
+                     self.distanceButton.setTitle("\(distInt) km", for: .normal)
                  }
-                 self.slider.value = (Float(FILTER_DATA.distance) ?? 0)
-                 let trackRect = self.slider.trackRect(forBounds: self.slider.frame)
-                 let thumbRect = self.slider.thumbRect(forBounds: self.slider.bounds, trackRect: trackRect, value: roundf(self.slider.value))
+                 self.slider.value = min(Float(distInt), rule.maxKm)
+                 self.slider.layoutIfNeeded()
+                 let trackRect = self.slider.trackRect(forBounds: self.slider.bounds)
+                 let thumbRect = self.slider.thumbRect(forBounds: self.slider.bounds, trackRect: trackRect, value: self.slider.value)
                  if UserDefaultModule.shared.getAppLanguage().capitalized == "Arabic" {
-                     self.distanceButtonLeadingConst.constant = self.slider.frame.width - thumbRect.minX
+                     self.distanceButtonLeadingConst.constant = max(0, self.slider.frame.width - thumbRect.minX)
                  }
                  else {
-                     self.distanceButtonLeadingConst.constant = thumbRect.minX
+                     self.distanceButtonLeadingConst.constant = max(0, min(thumbRect.minX, self.slider.frame.width - 60))
                  }
                  self.homeFilterImageView.tintColor = UIColor(named: "AppRedcolur")
                  self.destinationFilterImageView.tintColor = UIColor(named: "AppRedcolur")
@@ -134,9 +136,6 @@ class FilterTableViewCell: UITableViewCell, UITextFieldDelegate {
                  self.distanceButton.isHidden = true
                  self.homeFilterImageView.tintColor = UIColor(named: "headercolor")
                  self.destinationFilterImageView.tintColor = UIColor(named: "headercolor")
-                 if FILTER_DATA.distance == ""{
-                     self.distanceButton.isHidden = true
-                 }
              }
          }
          else if section == 2 {

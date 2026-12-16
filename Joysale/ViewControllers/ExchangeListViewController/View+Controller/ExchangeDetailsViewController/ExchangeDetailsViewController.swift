@@ -110,8 +110,10 @@
          } else {
              self.tableView.addSubview(refreshControl)
          }
-         if (exchangeData?.type ?? "") == "outgoing" {
-             if (exchangeData?.status ?? "") == "Pending" {
+         let exchangeStatusLower = (exchangeData?.status ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+         let exchangeTypeLower = (exchangeData?.type ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+         if exchangeTypeLower == "outgoing" {
+             if exchangeStatusLower == "pending" {
                  self.cancelButton.setTitle(getLanguage["cancel"] ?? "", for: .normal)
                  self.acceptButton.isHidden = true
              }
@@ -121,8 +123,8 @@
                  self.acceptButton.isHidden = false
              }
          }
-         else if (exchangeData?.type ?? "") == "incoming" {
-             if (exchangeData?.status ?? "") == "Pending" {
+         else if exchangeTypeLower == "incoming" {
+             if exchangeStatusLower == "pending" {
                  self.cancelButton.setTitle(getLanguage["decline"] ?? "", for: .normal)
                  self.acceptButton.setTitle(getLanguage["accept"] ?? "", for: .normal)
              }
@@ -258,9 +260,11 @@
       }
     @IBAction func acceptDeclineButtonAct(_ sender: UIButton) {
          var status = ""
-         
+         let exchangeStatusLower = (self.exchangeData?.status ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+         let exchangeTypeLower = (self.exchangeData?.type ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+
          if sender == acceptButton {
-             if (self.exchangeData?.status ?? "") == "Pending" && (exchangeData?.type ?? "") != "outgoing" {
+             if exchangeStatusLower == "pending" && exchangeTypeLower != "outgoing" {
                  status = "accept"
              }
              else {
@@ -268,8 +272,8 @@
              }
          }
          else {
-             if (self.exchangeData?.status ?? "") == "Pending" {
-                 if (exchangeData?.type ?? "") == "outgoing" {
+             if exchangeStatusLower == "pending" {
+                 if exchangeTypeLower == "outgoing" {
                      status = "cancel"
                  }
                  else {
@@ -280,40 +284,57 @@
                  status = "failed"
              }
          }
+         self.acceptButton.isEnabled = false
+         self.cancelButton.isEnabled = false
          Utility.shared.startAnimation(viewController: self)
          self.viewModel.updateExchangeStatus(user_id: (UserDefaultModule.shared.getUserData()?.user_id ?? ""), exchange_id: "\(self.exchangeData?.exchangeId ?? 0)", status: status, onSuccess: { (success) in
-             Utility.shared.stopAnimation(viewController: self)
-             let alert = UIAlertController(title: getLanguage["alert"] ?? "", message: getLanguage["Exchange_updated_successfully"], preferredStyle: .alert)
-             alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "", style: .cancel, handler: { (UIAlertAction) in
-                 self.exchangeDelgate?.updateExchangeStatus(status)
-                 self.navigationController?.popViewController(animated: true)
-             }))
-             if success {
-                 var message = ""
-                 if status == "accept" {
-                     message = "offer_accepted"
+             DispatchQueue.main.async {
+                 self.acceptButton.isEnabled = true
+                 self.cancelButton.isEnabled = true
+                 Utility.shared.stopAnimation(viewController: self)
+                 if success {
+                     if status == "accept" {
+                         self.exchangeData?.status = "Accepted"
+                     }
+                     self.exchangeDelgate?.updateExchangeStatus(status)
                  }
-                 else if status == "decline" {
-                     message = "offer_declined"
+                 let alert = UIAlertController(title: getLanguage["alert"] ?? "", message: getLanguage["Exchange_updated_successfully"], preferredStyle: .alert)
+                 alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "", style: .cancel, handler: { _ in
+                     self.navigationController?.popViewController(animated: true)
+                 }))
+                 if success {
+                     var message = ""
+                     if status == "accept" {
+                         message = "offer_accepted"
+                     }
+                     else if status == "decline" {
+                         message = "offer_declined"
+                     }
+                     else if status == "cancel" {
+                         message = "exchange cancelled"
+                     }
+                     else if status == "failed" {
+                         message = "failed"
+                     }
+                     else if status == "success" {
+                         message = "success"
+                     }
+                     alert.message = getLanguage[message] ?? status
                  }
-                 else if status == "cancel" {
-                     message = "exchange cancelled"
+                 else {
+                     alert.message = getLanguage[self.viewModel.tosModel?.message ?? ""] ?? (self.viewModel.tosModel?.message ?? "")
                  }
-                 else if status == "failed" {
-                     message = "failed"
-                 }
-                 alert.message = getLanguage[message] ?? status
+                 self.present(alert, animated: true, completion: nil)
              }
-             else {
-                 alert.message = getLanguage[self.viewModel.tosModel?.message ?? ""] ?? (self.viewModel.tosModel?.message ?? "")
-             }
-             self.present(alert, animated: true, completion: nil)
-             
          }) { (failure) in
-             Utility.shared.stopAnimation(viewController: self)
-             let alert = UIAlertController(title: getLanguage["alert"] ?? "", message: getLanguage["Status Already Updated"], preferredStyle: .alert)
-             alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "", style: .cancel, handler: nil))
-             self.present(alert, animated: true, completion: nil)
+             DispatchQueue.main.async {
+                 self.acceptButton.isEnabled = true
+                 self.cancelButton.isEnabled = true
+                 Utility.shared.stopAnimation(viewController: self)
+                 let alert = UIAlertController(title: getLanguage["alert"] ?? "", message: getLanguage["Status Already Updated"], preferredStyle: .alert)
+                 alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "", style: .cancel, handler: nil))
+                 self.present(alert, animated: true, completion: nil)
+             }
          }
      }
  }

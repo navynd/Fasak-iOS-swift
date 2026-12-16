@@ -85,8 +85,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         }
         // Override point for customization after application launch.
         GIDConfiguration.init(clientID: GOOGLE_CLIENT_KEY)
-        GMSServices.provideAPIKey(GOOGLE_MAP_API_KEY)
-        GMSPlacesClient.provideAPIKey(GOOGLE_MAP_API_KEY)
+        // Google Maps/Places API keys are NOT initialized unconditionally at launch to prevent background billing.
+        // configureGoogleMapsIfAllowed() initializes them only when Admin location_api_type != 1.
         //        Settings.appID = "1679929528949335"
         FirebaseApp.configure()
         Messaging.messaging().delegate = self
@@ -136,6 +136,17 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         return true
     }
     
+    func configureGoogleMapsIfAllowed() {
+        guard !GOOGLE_PLACES_SDK_INITIALIZED,
+              (ADMIN_VIEW_MODEL.adminModel?.result.locationApiType ?? 1) != 1,
+              !GOOGLE_MAP_API_KEY.isEmpty else {
+            return
+        }
+        GMSServices.provideAPIKey(GOOGLE_MAP_API_KEY)
+        GMSPlacesClient.provideAPIKey(GOOGLE_MAP_API_KEY)
+        GOOGLE_PLACES_SDK_INITIALIZED = true
+    }
+
     // MARK: - Admin Checking (similar to Objective-C implementation)
     func adminchecking() {
         // This method should load admin data and set module flags
@@ -267,8 +278,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
                 self.addbannerModuleFlag = (adminModel.paidBanner == "enable")
                 self.siteMaintenanceModuleFlag = (adminModel.siteMaintenance == "enable")
                 self.googlemapFlag = (adminModel.mapboxToken != "")
-                self.adsenseFlag = (adminModel.googleAds == "enable")
-                self.interstitialAdFlag = (adminModel.interestitialKeyIos != "")
+                self.adsenseFlag = (adminModel.adsenseEnable == 1 || adminModel.googleAds.lowercased() == "enable")
+                self.interstitialAdFlag = (adminModel.industrialAdsEnabled && !adminModel.googleInterstitialAds.isEmpty) || (adminModel.interestitialKeyIos != "")
             }
             
             group.leave()
@@ -283,10 +294,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         }
         group.notify(queue: DispatchQueue.main) {
             if ADMIN_VIEW_MODEL.productBeforeModel?.result != nil && ADMIN_VIEW_MODEL.adminModel?.result != nil{
-                if FILTER_DATA.location != "" && FILTER_DATA.location.lowercased() != "worldwide" {
-                    FILTER_DATA.distance = (ADMIN_VIEW_MODEL.productBeforeModel?.result.distance ?? "")
+                if FILTER_DATA.location != "" && FILTER_DATA.location.lowercased() != "worldwide" && !FILTER_DATA.isDistanceSlider {
+                    let rule = FilterDataModel.distanceRule(for: FILTER_DATA.location)
+                    FILTER_DATA.distance = rule.defaultKm
                     FILTER_DATA.isDistanceSlider = false
-                    FILTER_DATA.distance_type = (ADMIN_VIEW_MODEL.adminModel?.result.distanceType ?? "")
+                    FILTER_DATA.distance_type = (ADMIN_VIEW_MODEL.adminModel?.result.distanceType ?? "km")
                 }
             }
         }
@@ -402,23 +414,39 @@ extension AppDelegate: UNUserNotificationCenterDelegate,MessagingDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         let jsonDict = JSON(response.notification.request.content.userInfo)
         print("Print jsonDict \(jsonDict)")
-        let type = jsonDict["gcm.notification.type"].stringValue
-        if type == "normal"{
+        let type = jsonDict["gcm.notification.type"].stringValue.lowercased()
+        let chatTypes: Set<String> = ["normal", "message", "chat"]
+        if chatTypes.contains(type) {
             let pageObj = TabbarController()
             pageObj.selectedIndex = 3
             pageObj.isFromNotification = true
             navigationController = UINavigationController(rootViewController: pageObj)
-            window!.rootViewController = navigationController
-            window!.makeKeyAndVisible()
-        }
-        else {
-           
+            window?.rootViewController = navigationController
+            window?.makeKeyAndVisible()
+
+            let senderID = jsonDict["sender_id"].stringValue.isEmpty ? jsonDict["user_id"].stringValue : jsonDict["sender_id"].stringValue
+            let chatID = jsonDict["chat_id"].stringValue
+            if !senderID.isEmpty || !chatID.isEmpty {
+                let chatVC = ChatViewController()
+                chatVC.receiverId = senderID
+                chatVC.chatId = chatID
+                navigationController.pushViewController(chatVC, animated: true)
+            }
+        } else if type == "exchange" {
+            let tabbar = TabbarController()
+            navigationController = UINavigationController(rootViewController: tabbar)
+            window?.rootViewController = navigationController
+            window?.makeKeyAndVisible()
+            let exchangeVC = ExchangeListViewController()
+            navigationController.pushViewController(exchangeVC, animated: true)
+        } else {
             let pageObj = NotificationViewController()
             pageObj.isFromNotification = true
             navigationController = UINavigationController(rootViewController: pageObj)
-            window!.rootViewController = navigationController
-            window!.makeKeyAndVisible()
+            window?.rootViewController = navigationController
+            window?.makeKeyAndVisible()
         }
+        completionHandler()
     }
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
 

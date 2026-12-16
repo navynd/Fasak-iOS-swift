@@ -352,79 +352,130 @@ extension AddBannerViewController: PaymentViewControllerDelegate {
     }
     
     func showPaymentOptions() {
+        let adminGateway = (ADMIN_VIEW_MODEL.adminModel?.result.adminPaymentType ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if adminGateway == "razorpay" {
+            self.presentRazorpay()
+            return
+        }
+        if adminGateway == "payumoney" || adminGateway == "payu" {
+            self.presentPayU()
+            return
+        }
+        if adminGateway == "stripe" {
+            self.presentStripe()
+            return
+        }
+
         let alert = UIAlertController(title: getLanguage["select_payment_method"], message: nil, preferredStyle: .actionSheet)
-        
         alert.addAction(UIAlertAction(title: "Stripe", style: .default, handler: { _ in
             self.presentStripe()
         }))
-        
         alert.addAction(UIAlertAction(title: "PayU", style: .default, handler: { _ in
             self.presentPayU()
         }))
-        
         alert.addAction(UIAlertAction(title: "Razorpay", style: .default, handler: { _ in
             self.presentRazorpay()
         }))
-        
         alert.addAction(UIAlertAction(title: getLanguage["cancel"], style: .cancel, handler: { _ in
             self.continueButton.isUserInteractionEnabled = true
         }))
-        
         self.present(alert, animated: true, completion: nil)
     }
 
     func presentPayU() {
-        // Placeholder for PayU SDK integration
-        // Since PayU SDK is not available, we will simulate the flow or show an alert
-        // In a real implementation, you would initialize PayUCheckoutPro here
-        
-        print("PayU Selected. SDK missing. calling API directly for demo/structure.")
-        
-        // Simulating success for structure
-        // let payUResponse = ["result": ["paymentId": "mock_payu_id"]]
-        // self.payuSuccess(paymentId: "mock_payu_id")
-        
-        let alert = UIAlertController(title: "PayU", message: "PayU SDK not integrated. Logic structure added.", preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default, handler: { _ in
-             self.continueButton.isUserInteractionEnabled = true
-        }))
-        self.present(alert, animated: true, completion: nil)
+        let userId = UserDefaultModule.shared.getUserData()?.user_id ?? ""
+        let payableAmount = self.totalAmountPay.isEmpty ? (self.bannerResultModel?.pricePerDay ?? "0") : self.totalAmountPay
+        Utility.shared.startAnimation(viewController: self)
+        PromotionViewModel().getInvoiceNumber(user_id: userId, onSuccess: { [weak self] _, invoiceNo in
+            guard let self = self else { return }
+            Utility.shared.stopAnimation(viewController: self)
+            self.continueButton.isUserInteractionEnabled = true
+            GatewayCheckoutViewController.presentPayU(from: self, amount: payableAmount, productInfo: "AddBanner", invoiceNo: invoiceNo) { [weak self] txnId, paidAmt in
+                self?.payuSuccess(paymentId: txnId, paidAmount: paidAmt, invoiceNo: invoiceNo)
+            } onCancelOrError: { [weak self] _, msg in
+                guard let self = self else { return }
+                self.continueButton.isUserInteractionEnabled = true
+                if !msg.isEmpty {
+                    self.view.makeToast(msg)
+                }
+            }
+        }) { [weak self] _ in
+            guard let self = self else { return }
+            Utility.shared.stopAnimation(viewController: self)
+            self.continueButton.isUserInteractionEnabled = true
+        }
     }
     
-    func payuSuccess(paymentId: String) {
+    func payuSuccess(paymentId: String, paidAmount: String = "", invoiceNo: String = "") {
+        let userId = UserDefaultModule.shared.getUserData()?.user_id ?? ""
+        let amt = paidAmount.isEmpty ? (self.totalAmountPay.isEmpty ? (self.bannerResultModel?.pricePerDay ?? "") : self.totalAmountPay) : paidAmount
+        let latStr = FILTER_DATA.lat ?? ""
+        let lonStr = FILTER_DATA.long ?? ""
+        let addr = FILTER_DATA.location ?? ""
         Utility.shared.startAnimation(viewController: self)
-        self.viewModel.payuBanner(user_id: UserDefaultModule.shared.getUserData()?.user_id ?? "", price: self.bannerResultModel?.pricePerDay ?? "", app_banner_url: self.appImageURL, web_banner_url: self.webImageURL, app_banner_link: self.appLinkTextField.text!, web_banner_link: self.webLinkTextField.text!, start_date: self.updateUTCDateFormat(self.startTextField.text!), end_date: self.updateUTCDateFormat(self.endTextField.text!), payment_type: "payu", pay_id: paymentId, onSuccess: { (success) in
+        self.viewModel.payuBanner(user_id: userId, price: self.bannerResultModel?.pricePerDay ?? "", paid_amount: amt, lat: latStr, lon: lonStr, address: addr, app_banner_url: self.appImageURL, web_banner_url: self.webImageURL, app_banner_link: self.appLinkTextField.text!, web_banner_link: self.webLinkTextField.text!, start_date: self.updateUTCDateFormat(self.startTextField.text!), end_date: self.updateUTCDateFormat(self.endTextField.text!), payment_type: "payu", pay_id: paymentId, udf2: invoiceNo, onSuccess: { (success) in
             Utility.shared.stopAnimation(viewController: self)
-             self.handleSuccess(success: success)
+            self.continueButton.isUserInteractionEnabled = true
+            self.handleSuccess(success: success)
         }) { (failure) in
             Utility.shared.stopAnimation(viewController: self)
+            self.continueButton.isUserInteractionEnabled = true
         }
     }
 
     func presentRazorpay() {
-        // Placeholder for Razorpay SDK integration
-        // 1. Create Order
+        let userId = UserDefaultModule.shared.getUserData()?.user_id ?? ""
+        let pricePerDay = self.bannerResultModel?.pricePerDay ?? ""
+        let payableAmount = self.totalAmountPay.isEmpty ? pricePerDay : self.totalAmountPay
+        let currency = (self.bannerResultModel?.currencyCode ?? "INR").trimmingCharacters(in: .whitespacesAndNewlines)
+        let latStr = FILTER_DATA.lat ?? ""
+        let lonStr = FILTER_DATA.long ?? ""
+        let addr = FILTER_DATA.location ?? ""
+        let promoHelper = PromotionViewModel()
+
         Utility.shared.startAnimation(viewController: self)
-        self.viewModel.razorBanner(user_id: UserDefaultModule.shared.getUserData()?.user_id ?? "", price: self.bannerResultModel?.pricePerDay ?? "") { (success, orderId) in
-            Utility.shared.stopAnimation(viewController: self)
-            if success {
-                print("Razorpay Order Created: \(orderId)")
-                // 2. Open Razorpay Checkout (SDK missing)
-                // razorpay.open(options)
-                
-                let alert = UIAlertController(title: "Razorpay", message: "Order Created: \(orderId). SDK not integrated.", preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: "OK", style: .default, handler: { _ in
-                     self.continueButton.isUserInteractionEnabled = true
-                }))
-                self.present(alert, animated: true, completion: nil)
-                
-            } else {
-                // Handle failure
-                 self.continueButton.isUserInteractionEnabled = true
+        promoHelper.getInvoiceNumber(user_id: userId, onSuccess: { [weak self] _, invoiceNo in
+            guard let self = self else { return }
+            self.viewModel.razorBanner(user_id: userId, price: pricePerDay, amount: payableAmount, currency: currency, app_banner_url: self.appImageURL, web_banner_url: self.webImageURL, app_banner_link: self.appLinkTextField.text!, web_banner_link: self.webLinkTextField.text!, start_date: self.updateUTCDateFormat(self.startTextField.text!), end_date: self.updateUTCDateFormat(self.endTextField.text!), address: addr, lat: latStr, lon: lonStr, udf2: invoiceNo) { [weak self] success, orderId in
+                guard let self = self else { return }
+                Utility.shared.stopAnimation(viewController: self)
+                self.continueButton.isUserInteractionEnabled = true
+                guard success else {
+                    self.view.makeToast(getLanguage["somethingwrong"] ?? "Unable to create order")
+                    return
+                }
+                let rzpKey = ADMIN_VIEW_MODEL.adminModel?.result.razorpaymentKey ?? ""
+                GatewayCheckoutViewController.presentRazorpay(from: self, key: rzpKey, orderId: orderId, amount: payableAmount, currency: currency, description: "Banner Advertisement") { [weak self] paymentId, returnedOrderId, signature in
+                    guard let self = self else { return }
+                    Utility.shared.startAnimation(viewController: self)
+                    promoHelper.requestRazorPaymentVerification(paymentSignature: signature, orderId: returnedOrderId, paymentId: paymentId, type: "banner", onSuccess: { [weak self] ok, msg in
+                        guard let self = self else { return }
+                        Utility.shared.stopAnimation(viewController: self)
+                        if !ok && !msg.isEmpty {
+                            self.viewModel.tosModel?.message = msg
+                        }
+                        self.handleSuccess(success: ok)
+                    }) { [weak self] _ in
+                        guard let self = self else { return }
+                        Utility.shared.stopAnimation(viewController: self)
+                        self.continueButton.isUserInteractionEnabled = true
+                    }
+                } onCancelOrError: { [weak self] _, msg in
+                    guard let self = self else { return }
+                    self.continueButton.isUserInteractionEnabled = true
+                    if !msg.isEmpty {
+                        self.view.makeToast(msg)
+                    }
+                }
+            } onFailure: { [weak self] _ in
+                guard let self = self else { return }
+                Utility.shared.stopAnimation(viewController: self)
+                self.continueButton.isUserInteractionEnabled = true
             }
-        } onFailure: { (error) in
+        }) { [weak self] _ in
+            guard let self = self else { return }
             Utility.shared.stopAnimation(viewController: self)
-             self.continueButton.isUserInteractionEnabled = true
+            self.continueButton.isUserInteractionEnabled = true
         }
     }
     

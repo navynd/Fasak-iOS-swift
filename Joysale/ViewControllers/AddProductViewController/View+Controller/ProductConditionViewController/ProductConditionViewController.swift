@@ -135,12 +135,8 @@ class ProductConditionViewController: UIViewController {
                 }
             }
             else {
-                if isFromFilter == false {
-                    if let filters = self.updateFilterData {
-                        if isChildFilter {
-                            self.productDelegate?.updateFilterData(filters)
-                        }
-                    }
+                if !isProductCondition, let filters = self.updateFilterData {
+                    self.productDelegate?.updateFilterData(filters)
                 }
                 self.navigationController?.popViewController(animated: true)
             }
@@ -333,13 +329,13 @@ extension ProductConditionViewController: UITableViewDelegate, UITableViewDataSo
         else {
             self.selectedSubIndex = tapView?.tag ?? 0
             if isChildFilter {
+                let isMultiple = (self.categoryFilter?.selection.lowercased() == "multiple")
                 let filterVal = isSearchFlag ? self.parentFilterArray[self.selectedSubIndex] : self.parentFilter?.parentValues[self.selectedSubIndex]
                 if let values = filterVal {
-                    if !(self.updateFilterData?.multilevel.contains(where: {$0.id == values.childId && $0.catType == (categoryFilter?.categoryType ?? "")}) ?? false) {
-                        if !self.isFromFilter {
-                            // Check child is from same parent or not
+                    let alreadySelected = self.updateFilterData?.multilevel.contains(where: {$0.id == values.childId && $0.catType == (categoryFilter?.categoryType ?? "")}) ?? false
+                    if !alreadySelected {
+                        if !isMultiple {
                             if let category = self.categoryFilter, let updatedData = self.updateFilterData {
-                                
                                 for cat in category.values {
                                     for value in cat.parentValues {
                                         updatedData.multilevel.removeAll(where: {$0.id == value.childId && $0.catType == category.categoryType})
@@ -353,22 +349,28 @@ extension ProductConditionViewController: UITableViewDelegate, UITableViewDataSo
                             if let filter = self.updateFilterData {
                                 self.productDelegate?.updateFilterData(filter)
                             }
+                            if !isMultiple {
+                                self.navigationController?.popViewController(animated: true)
+                            }
                         }
                     }
                     else {
                         self.updateFilterData?.multilevel.removeAll(where: {$0.id == values.childId && $0.catType == (categoryFilter?.categoryType ?? "")})
+                        if isMultiple, let filter = self.updateFilterData {
+                            self.productDelegate?.updateFilterData(filter)
+                        }
                     }
                 }
+                self.addRightView()
             }
             else {
+                let isMultiple = (self.categoryFilter?.selection.lowercased() == "multiple")
                 let filterVal = isSearchFlag ? self.categoryFilterarray[self.selectedSubIndex] : self.categoryFilter?.values[self.selectedSubIndex]
                 if let values = filterVal {
                     if values.parentValues.count == 0 {
-                        // Check if filter already contains the same value
-                        if !(self.updateFilterData?.dropdown.contains(where: {$0.id == values.parentId && $0.catType ==  (self.categoryFilter?.categoryType ?? "")}) ?? false) {
-                            // If filter from FilterViewController or not
-                            if !self.isFromFilter {
-                                // Check child is from same parent or not
+                        let alreadySelected = self.updateFilterData?.dropdown.contains(where: {$0.id == values.parentId && $0.catType ==  (self.categoryFilter?.categoryType ?? "")}) ?? false
+                        if !alreadySelected {
+                            if !isMultiple {
                                 if let category = self.categoryFilter, let updatedData = self.updateFilterData {
                                     for value in category.values {
                                         updatedData.dropdown.removeAll(where: {$0.id == value.parentId && $0.catType == category.categoryType})
@@ -378,16 +380,19 @@ extension ProductConditionViewController: UITableViewDelegate, UITableViewDataSo
                             self.updateFilterData?.dropdown.append(FilterSubModel(catType: (categoryFilter?.categoryType ?? ""), id: values.parentId))
                             self.tableView.reloadData()
                             DispatchQueue.main.async {
-                                if !self.isFromFilter {
-                                    if let filter = self.updateFilterData {
-                                        self.productDelegate?.updateFilterData(filter)
-                                    }
+                                if let filter = self.updateFilterData {
+                                    self.productDelegate?.updateFilterData(filter)
+                                }
+                                if !isMultiple {
                                     self.navigationController?.popViewController(animated: true)
                                 }
                             }
                         }
                         else {
                             self.updateFilterData?.dropdown.removeAll(where: {$0.id == values.parentId && $0.catType == (categoryFilter?.categoryType ?? "")})
+                            if isMultiple, let filter = self.updateFilterData {
+                                self.productDelegate?.updateFilterData(filter)
+                            }
                         }
                     }
                     else {
@@ -413,17 +418,13 @@ extension ProductConditionViewController: UITableViewDelegate, UITableViewDataSo
         return cell
     }
     func addRightView() {
-        if (self.updateFilterData?.dropdown.count ?? 0) > 0 || (self.updateFilterData?.multilevel.count ?? 0) > 0 {
-            if isFromFilter{
-                self.navigationController?.customRightBarButtonView(title: "", fColor: "AppThemeColor", fontName: UIFont(name: APP_FONT_BOLD, size: 12), imageName: "select-tick-white", isLeft: false, vc: self, transparantView: false)
-            }else{
-//                self.navigationController?.customRightBarButtonView(title: "", fColor: "AppThemeColor", fontName: UIFont(name: APP_FONT_BOLD, size: 12), imageName: "", isLeft: false, vc: self, transparantView: false)
-                self.navigationController?.navigationItem.rightBarButtonItem = nil
-            }
-         }
+        let isMultiple = (self.categoryFilter?.selection.lowercased() == "multiple")
+        let hasSelection = (self.updateFilterData?.dropdown.count ?? 0) > 0 || (self.updateFilterData?.multilevel.count ?? 0) > 0
+        if hasSelection && (isMultiple || isFromFilter) {
+            self.navigationController?.customRightBarButtonView(title: "", fColor: "AppThemeColor", fontName: UIFont(name: APP_FONT_BOLD, size: 12), imageName: "select-tick-white", isLeft: false, vc: self, transparantView: false)
+        }
         else {
-//            self.navigationController?.customRightBarButtonView(title: "", fColor: "", fontName: UIFont(name: APP_FONT_BOLD, size: 12), imageName: "", isLeft: false, vc: self, transparantView: false)
-            self.navigationController?.navigationItem.rightBarButtonItem = nil
+            self.navigationItem.rightBarButtonItem = nil
         }
     }
     func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {

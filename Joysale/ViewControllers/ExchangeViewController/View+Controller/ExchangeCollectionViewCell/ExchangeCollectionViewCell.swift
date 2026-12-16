@@ -52,7 +52,11 @@ class ExchangeCollectionViewCell: UICollectionViewCell {
             }
         }
         if itemData.itemStatus == "onsale" {
-            if itemData.promotionType != "Normal" && PROMOTION_FLAG {
+            if itemData.itemApprove == "0" {
+                self.statusButton.setTitle(getLanguage["Product is waiting for admin Approval"] ?? "Waiting for approval", for: .normal)
+                self.statusButton.setBackgroundColor(color: UIColor(named: "UrgentColor") ?? .orange, forState: .normal)
+            }
+            else if itemData.promotionType != "Normal" && PROMOTION_FLAG {
                 self.statusButton.setTitle(itemData.promotionType, for: .normal)
                 if itemData.promotionType == "Urgent" {
                     self.statusButton.setTitle(getLanguage["urgent"] ?? "", for: .normal)
@@ -72,6 +76,10 @@ class ExchangeCollectionViewCell: UICollectionViewCell {
         else if itemData.itemStatus == "sold" {
             self.statusButton.setTitle(getLanguage["sold"] ?? "", for: .normal)
             self.statusButton.setBackgroundColor(color: UIColor(named: "soldOutColor") ?? .white, forState: .normal)
+        }
+        else if itemData.itemStatus.lowercased() == "blocked" {
+            self.statusButton.setTitle("Ad Blocked", for: .normal)
+            self.statusButton.setBackgroundColor(color: UIColor.systemRed, forState: .normal)
         }
 //        let dateString = Utility.shared.timeStampWithDateFormat(timeStamp: "\(itemData.postedTime ?? "")", dateFormat: "EEE, dd MMM yy HH:mm:ss VVVV")
 //        let dateFormatterGet = DateFormatter()

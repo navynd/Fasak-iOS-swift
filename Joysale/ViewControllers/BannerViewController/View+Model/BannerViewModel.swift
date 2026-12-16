@@ -65,26 +65,60 @@ class BannerViewModel {
         }
     }
     
-    public func payuBanner(user_id: String, price: String, app_banner_url: String, web_banner_url: String, app_banner_link: String, web_banner_link: String, start_date: String, end_date: String, payment_type: String, pay_id: String, onSuccess success: @escaping (Bool) -> Void, onFailure failure: @escaping (String) -> Void) {
-        let parameter: [String: Any] = ["user_id":user_id, "price": price, "app_banner_url": app_banner_url, "web_banner_url": web_banner_url, "app_banner_link": app_banner_link, "web_banner_link": web_banner_link, "start_date": start_date, "end_date": end_date, "payment_type": payment_type, "pay_id": pay_id]
+    public func payuBanner(user_id: String, price: String, paid_amount: String = "", lat: String = "", lon: String = "", address: String = "", app_banner_url: String, web_banner_url: String, app_banner_link: String, web_banner_link: String, start_date: String, end_date: String, payment_type: String, pay_id: String, udf2: String = "", onSuccess success: @escaping (Bool) -> Void, onFailure failure: @escaping (String) -> Void) {
+        let totalAmt = paid_amount.isEmpty ? price : paid_amount
+        let parameter: [String: Any] = [
+            "user_id": user_id,
+            "txn_id": pay_id,
+            "paid_amount": totalAmt,
+            "price": price,
+            "lat": lat,
+            "lon": lon,
+            "address": address,
+            "app_banner_url": app_banner_url,
+            "web_banner_url": web_banner_url,
+            "app_banner_link": app_banner_link,
+            "web_banner_link": web_banner_link,
+            "start_date": start_date,
+            "end_date": end_date,
+            "payment_type": payment_type,
+            "pay_id": pay_id,
+            "udf2": udf2
+        ]
         CallParsingFunction().postDataCall(subURl: PAYU_BANNER_URL, params: parameter, onSuccess: { (response) in
             print(response)
             let rootClass = TOSModel.init(fromJson: response)
             self.tosModel = rootClass
-            success(rootClass.status ?? false)
+            success((rootClass.status ?? false) || response["status"].stringValue.lowercased() == "true")
         }) { (error) in
             failure(error?.localizedDescription ?? "")
         }
     }
     
-    public func razorBanner(user_id: String, price: String, onSuccess success: @escaping (Bool, String) -> Void, onFailure failure: @escaping (String) -> Void) {
-        let parameter: [String: Any] = ["user_id":user_id, "price": price]
+    public func razorBanner(user_id: String, price: String, amount: String = "", currency: String = "", app_banner_url: String = "", web_banner_url: String = "", app_banner_link: String = "", web_banner_link: String = "", start_date: String = "", end_date: String = "", address: String = "", lat: String = "", lon: String = "", udf2: String = "", onSuccess success: @escaping (Bool, String) -> Void, onFailure failure: @escaping (String) -> Void) {
+        let totalAmt = amount.isEmpty ? price : amount
+        let parameter: [String: Any] = [
+            "user_id": user_id,
+            "currency": currency,
+            "price": price,
+            "amount": totalAmt,
+            "type": "banner",
+            "app_banner_url": app_banner_url,
+            "web_banner_url": web_banner_url,
+            "app_banner_link": app_banner_link,
+            "web_banner_link": web_banner_link,
+            "start_date": start_date,
+            "end_date": end_date,
+            "address": address,
+            "lat": lat,
+            "lon": lon,
+            "udf2": udf2
+        ]
         CallParsingFunction().postDataCall(subURl: RAZOR_BANNER_URL, params: parameter, onSuccess: { (response) in
             print(response)
-            // Assuming response has order_id, adjust based on actual response structure if known
-            let status = response["status"].boolValue
+            let status = response["status"].boolValue || response["status"].stringValue.lowercased() == "true"
             let orderId = response["order_id"].stringValue
-            success(status, orderId)
+            success(status && !orderId.isEmpty, orderId)
         }) { (error) in
             failure(error?.localizedDescription ?? "")
         }

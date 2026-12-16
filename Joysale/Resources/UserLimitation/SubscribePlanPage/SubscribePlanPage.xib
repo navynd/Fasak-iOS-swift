@@ -56,9 +56,6 @@
                         <tableView clipsSubviews="YES" contentMode="scaleToFill" alwaysBounceVertical="YES" style="grouped" separatorStyle="none" rowHeight="-1" estimatedRowHeight="-1" sectionHeaderHeight="18" sectionFooterHeight="18" translatesAutoresizingMaskIntoConstraints="NO" id="mQK-Qx-dmn">
                             <rect key="frame" x="0.0" y="97" width="345" height="475"/>
                             <color key="backgroundColor" systemColor="systemBackgroundColor"/>
-                            <constraints>
-                                <constraint firstAttribute="height" constant="475" id="SwG-uv-Xc9"/>
-                            </constraints>
                             <connections>
                                 <outlet property="dataSource" destination="-1" id="kwL-A3-hh5"/>
                                 <outlet property="delegate" destination="-1" id="uRE-fH-xdR"/>

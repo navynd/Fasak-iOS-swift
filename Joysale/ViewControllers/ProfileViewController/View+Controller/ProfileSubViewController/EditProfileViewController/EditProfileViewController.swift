@@ -248,9 +248,14 @@ extension EditProfileViewController: UITableViewDelegate, UITableViewDataSource,
             
         }
         else if indexPath.section == 2 && indexPath.row == 3 {
-            UINavigationBar.appearance().tintColor = UIColor(named: "whitecolor")
-            let phoneProvider = FUIAuth.defaultAuthUI()?.providers.first as! FUIPhoneAuth
-            phoneProvider.signIn(withPresenting: self, phoneNumber: nil)
+            PhoneVerificationViewController.present(from: self, firebaseFallback: {
+                UINavigationBar.appearance().tintColor = UIColor(named: "whitecolor")
+                if let phoneProvider = FUIAuth.defaultAuthUI()?.providers.first as? FUIPhoneAuth {
+                    phoneProvider.signIn(withPresenting: self, phoneNumber: nil)
+                }
+            }) { [weak self] _, strippedPhone in
+                self?.completeVerifiedPhoneUpdate(strippedPhone: strippedPhone)
+            }
         }
           else if indexPath.section == 2 && indexPath.row == 4 {
         //            if (self.profileData?.verification.facebook == false){
@@ -315,46 +320,47 @@ extension EditProfileViewController {
     }
 }
 extension EditProfileViewController: FUIAuthDelegate {
+    private func completeVerifiedPhoneUpdate(strippedPhone: String) {
+        if (self.profileData?.mobileNo ?? "") != strippedPhone {
+            self.profileData?.mobileNo = strippedPhone
+            if (self.profileData?.userImg ?? "").contains("/logo/") {
+                self.profileData?.userImg = ""
+            }
+            Utility.shared.startAnimation(viewController: self)
+            self.viewModel.editProfileData(user_id: UserDefaultModule.shared.getUserData()?.user_id ?? "", email: self.profileData?.email ?? "", full_name: self.profileData?.fullName ?? "", first_name: "", last_name: "", mobile_no: self.profileData?.mobileNo ?? "", isFromFB: 2, show_mobile_no: self.profileData?.showMobileNo ?? false, user_img: self.profileData?.userImg ?? "", fb_profileurl: "", facebook_id: self.profileData?.facebookId ?? "", fb_phone: "", country_name: self.profileData?.country ?? "", city_name: self.profileData?.city ?? "", state_name: self.profileData?.state ?? "", location: self.profileData?.location ?? "", show_location_pop: "", old_mobile_no: self.profileData?.mobileNo ?? "", BucketId: "", onSuccess: { (success) in
+                Utility.shared.stopAnimation(viewController: self)
+                if !success {
+                    let alert = UIAlertController(title: nil, message: self.viewModel.tosModel?.message ?? "", preferredStyle: .alert)
+                    alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "", style: .default, handler: { _ in
+                        if success {
+                            self.navigationController?.popViewController(animated: true)
+                        }
+                    }))
+                    self.present(alert, animated: true, completion: nil)
+                }
+                else {
+                    self.loadData()
+                }
+            }) { (failure) in
+                Utility.shared.stopAnimation(viewController: self)
+            }
+            self.profileData?.verification.mobNo = true
+            self.tableView.reloadData()
+        }
+    }
+
     func authUI(_ authUI: FUIAuth, didSignInWith authDataResult: AuthDataResult?, error: Error?) {
         print(error?.localizedDescription ?? "")
         if error == nil {
             print(authDataResult?.user.phoneNumber ?? "")
-            
             let phoneNumberKit = PhoneNumberKit()
             do {
                 let phoneNumbers = try phoneNumberKit.parse(authDataResult?.user.phoneNumber ?? "")
-                if (self.profileData?.mobileNo ?? "") != "\(phoneNumbers.countryCode)\(phoneNumbers.nationalNumber)" {
-                    self.profileData?.mobileNo = "\(phoneNumbers.countryCode)\(phoneNumbers.nationalNumber)"
-                    if (self.profileData?.userImg ?? "").contains("/logo/") {
-                        self.profileData?.userImg = ""
-                    }
-                    self.viewModel.editProfileData(user_id: UserDefaultModule.shared.getUserData()?.user_id ?? "", email: self.profileData?.email ?? "", full_name: self.profileData?.fullName ?? "", first_name: "", last_name: "", mobile_no: self.profileData?.mobileNo ?? "", isFromFB: 2, show_mobile_no: self.profileData?.showMobileNo ?? false, user_img: self.profileData?.userImg ?? "", fb_profileurl: "", facebook_id: self.profileData?.facebookId ?? "", fb_phone: "", country_name: self.profileData?.country ?? "", city_name: self.profileData?.city ?? "", state_name: self.profileData?.state ?? "", location: self.profileData?.location ?? "", show_location_pop: "", old_mobile_no: self.profileData?.mobileNo ?? "", BucketId: "", onSuccess: { (success) in
-                        Utility.shared.stopAnimation(viewController: self)
-                        if !success {
-                            let alert = UIAlertController(title: nil, message: self.viewModel.tosModel?.message ?? "", preferredStyle: .alert)
-                            alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "", style: .default, handler: { (UIAlertAction) in
-                                if success {
-                                    self.navigationController?.popViewController(animated: true)
-                                }
-                            }))
-                            self.present(alert, animated: true, completion: nil)
-                        }
-                        else {
-                            self.loadData()
-                        }
-                    }) { (failure) in
-                        Utility.shared.stopAnimation(viewController: self)
-                    }
-                    self.profileData?.verification.mobNo = true
-                    self.tableView.reloadData()
-                }
-                
+                self.completeVerifiedPhoneUpdate(strippedPhone: "\(phoneNumbers.countryCode)\(phoneNumbers.nationalNumber)")
             }
             catch {
                 print("Generic parser error")
             }
-        }
-        else {
         }
     }
     

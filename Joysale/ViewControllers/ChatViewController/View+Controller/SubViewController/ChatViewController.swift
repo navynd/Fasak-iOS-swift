@@ -13,8 +13,10 @@ import NVActivityIndicatorView
 import ImageSlideshow
 import MobileCoreServices
 import Photos
+import GoogleMobileAds
 
 class ChatViewController: UIViewController {
+    private var chatBannerView: GADBannerView?
     
     @IBOutlet weak var sendWholeView: UIView!
     @IBOutlet weak var smartReplyCollectionView: UICollectionView!
@@ -176,12 +178,44 @@ class ChatViewController: UIViewController {
         }
         
         self.callView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.callViewAct)))
+        self.loadChatBannerAd()
+    }
+
+    private func loadChatBannerAd() {
+        let admin = ADMIN_VIEW_MODEL.adminModel?.result
+        let enabled = ((admin?.adsenseEnable ?? 0) == 1 || (admin?.googleAds ?? "").lowercased() == "enable") && !BANNNER_ID.isEmpty
+        guard enabled, let mainStack = self.sendWholeView.superview as? UIStackView else { return }
+
+        let bannerContainer = UIView()
+        bannerContainer.backgroundColor = .white
+        bannerContainer.layer.borderColor = UIColor.lightGray.cgColor
+        bannerContainer.layer.borderWidth = 1
+        bannerContainer.translatesAutoresizingMaskIntoConstraints = false
+        bannerContainer.heightAnchor.constraint(equalToConstant: 52).isActive = true
+
+        let banner = GADBannerView(adSize: GADAdSizeBanner)
+        banner.adUnitID = BANNNER_ID
+        banner.rootViewController = self
+        banner.translatesAutoresizingMaskIntoConstraints = false
+        bannerContainer.addSubview(banner)
+        NSLayoutConstraint.activate([
+            banner.centerXAnchor.constraint(equalTo: bannerContainer.centerXAnchor),
+            banner.centerYAnchor.constraint(equalTo: bannerContainer.centerYAnchor)
+        ])
+        mainStack.addArrangedSubview(bannerContainer)
+        bannerContainer.widthAnchor.constraint(equalTo: mainStack.widthAnchor).isActive = true
+        banner.load(GADRequest())
+        self.chatBannerView = banner
     }
     @objc func callViewAct() {
         self.callView.isHidden = true
     }
     override func viewWillDisappear(_ animated: Bool) {
-        //SocketIOManager.sharedInstance.disconnect()
+        super.viewWillDisappear(animated)
+        CURRENT_CHAT = ""
+        self.navigationItem.leftBarButtonItem = nil
+        self.navigationItem.rightBarButtonItems = nil
+        self.navigationItem.titleView = nil
     }
     
     override func viewWillAppear(_ animated: Bool) {
@@ -689,8 +723,16 @@ class ChatViewController: UIViewController {
              */
         }
         else {
-            if self.textView.tag != 0 && self.textView.text != ""{
-                self.sendChat(message: self.textView.text!, current_latitude: "", current_longitude: "", image_url: "", source_id: self.isFromItemDetails ? "\(self.itemDetails?.id ?? 0)" : "", type: "normal", viewUrl: "", message_content: "1")
+            if self.textView.tag != 0 && !self.textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let messageText = self.textView.text!
+                let activeProductID = (self.itemDetails?.id ?? 0) != 0 ? "\(self.itemDetails?.id ?? 0)" : ""
+                if let warningMessage = self.restrictedKeywordWarning(for: messageText) {
+                    self.presentSafetyKeywordAlert(warningMessage: warningMessage) { [weak self] in
+                        self?.sendChat(message: messageText, current_latitude: "", current_longitude: "", image_url: "", source_id: activeProductID, type: "normal", viewUrl: "", message_content: "1")
+                    }
+                } else {
+                    self.sendChat(message: messageText, current_latitude: "", current_longitude: "", image_url: "", source_id: activeProductID, type: "normal", viewUrl: "", message_content: "1")
+                }
             }
             else {
                 let alert = UIAlertController(title: nil, message: getLanguage["type_your_message"] ?? "", preferredStyle: .alert)
@@ -698,6 +740,40 @@ class ChatViewController: UIViewController {
                 self.present(alert, animated: true, completion: nil)
             }
         }
+    }
+
+    private func restrictedKeywordWarning(for message: String) -> String? {
+        guard let rules = ADMIN_VIEW_MODEL.adminModel?.result.chatSecurity, !rules.isEmpty else { return nil }
+        let lowered = message.lowercased()
+        for rule in rules {
+            let parts = rule.components(separatedBy: "__")
+            let keyword = (parts.first ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !keyword.isEmpty else { continue }
+            if lowered.contains(keyword) {
+                let body = parts.dropFirst().joined(separator: "__").trimmingCharacters(in: .whitespacesAndNewlines)
+                return body.isEmpty ? (getLanguage["safety_tips"] ?? "Please keep your conversation safe inside Fasak.") : body
+            }
+        }
+        return nil
+    }
+
+    private func presentSafetyKeywordAlert(warningMessage: String, onContinue: @escaping () -> Void) {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .left
+        let attributedMsg = NSAttributedString(
+            string: warningMessage,
+            attributes: [
+                .font: UIFont(name: APP_FONT_REGULAR, size: 14) ?? UIFont.systemFont(ofSize: 14),
+                .paragraphStyle: paragraph
+            ]
+        )
+        let alert = UIAlertController(title: getLanguage["alert"] ?? "Safety Alert", message: warningMessage, preferredStyle: .alert)
+        alert.setValue(attributedMsg, forKey: "attributedMessage")
+        alert.addAction(UIAlertAction(title: getLanguage["cancel"] ?? "Cancel", style: .cancel, handler: nil))
+        alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "Continue", style: .default, handler: { _ in
+            onContinue()
+        }))
+        self.present(alert, animated: true, completion: nil)
     }
     
     func sendChat(message: String,  current_latitude: String, current_longitude: String, image_url: String, source_id: String, type: String, viewUrl: String, audioDuration: String = "", message_content: String = "1") {
@@ -708,14 +784,25 @@ class ChatViewController: UIViewController {
         // self.textViewDidChange(self.textView)
         // self.textViewHeightConst.constant = 45
         // self.textViewHeightConst.priority = .defaultHigh
+        let currentProductId = (!source_id.isEmpty && source_id != "0") ? source_id : ((self.itemDetails?.id ?? 0) != 0 ? "\(self.itemDetails?.id ?? 0)" : "")
+        let previousProductId = self.chatModelArray.last?.itemId ?? ""
+        let productChanged = !currentProductId.isEmpty && previousProductId != currentProductId
         var typeVal = type
-        if type == "normal"{
-            typeVal = isFromItemDetails == true ? "about" : "normal"
+        var finalSourceID = source_id
+        if type == "normal" {
+            if isFromItemDetails || productChanged {
+                typeVal = "about"
+                finalSourceID = currentProductId
+            } else {
+                typeVal = "normal"
+            }
         }
         self.isFromItemDetails = false
-        //        self.itemDetails?.id = nil
+        if productChanged {
+            self.NavigationBarButtonItem()
+        }
         let messageVal = MessageModel(chatTime: (Int(timeStamp)), imageName: image_url, message: message, userImage: ADMIN_VIEW_MODEL.profileModel?.result.userImg ?? "", userName: ADMIN_VIEW_MODEL.profileModel?.result.userName ?? "", uploadImage: image_url, latitude:current_latitude, longitude: current_longitude, uploadAudio:viewUrl, image_url: "")
-        let chatModel = ChildChatModel(type: typeVal, receiver: (ADMIN_VIEW_MODEL.profileModel?.result.userName ?? ""), sender: (UserDefaultModule.shared.getUserData()?.userName ?? ""), message: messageVal, sourceID: source_id, itemImage: self.itemDetails?.photos.first?.itemUrlMain350 ?? "", itemTitle: self.itemDetails?.itemTitle ?? "", audioDuration: audioDuration)
+        let chatModel = ChildChatModel(type: typeVal, receiver: (ADMIN_VIEW_MODEL.profileModel?.result.userName ?? ""), sender: (UserDefaultModule.shared.getUserData()?.userName ?? ""), message: messageVal, sourceID: finalSourceID, itemImage: self.itemDetails?.photos.first?.itemUrlMain350 ?? "", itemTitle: self.itemDetails?.itemTitle ?? "", audioDuration: audioDuration)
         self.chatModelArray.append(chatModel)
         
         self.tableView.reloadData()
@@ -728,9 +815,9 @@ class ChatViewController: UIViewController {
             }
         }
         
-        SocketIOManager.sharedInstance.chatMessage(message: message, userImage: (ADMIN_VIEW_MODEL.profileModel?.result.userImg ?? ""), userName: (UserDefaultModule.shared.getUserData()?.userName ?? ""), type: type, messageContent: message_content, lat: current_latitude, lon: current_longitude, view_url: image_url, offerId: "0", senderId: (ADMIN_VIEW_MODEL.profileModel?.result.userName ?? ""), exchage_type: false, chatTime: (Int(timeStamp)), audio_duration: audioDuration, chatURL: self.viewModel.chatModel?.chatUrl ?? "")
+        SocketIOManager.sharedInstance.chatMessage(message: message, userImage: (ADMIN_VIEW_MODEL.profileModel?.result.userImg ?? ""), userName: (UserDefaultModule.shared.getUserData()?.userName ?? ""), type: typeVal, messageContent: message_content, lat: current_latitude, lon: current_longitude, view_url: image_url, offerId: "0", senderId: (ADMIN_VIEW_MODEL.profileModel?.result.userName ?? ""), exchage_type: false, chatTime: (Int(timeStamp)), audio_duration: audioDuration, chatURL: self.viewModel.chatModel?.chatUrl ?? "")
         
-        self.viewModel.sendChatData(sender_id: (UserDefaultModule.shared.getUserData()?.user_id ?? ""), chat_id: self.chatId, type: type, message: message, source_id: source_id, current_latitude: current_latitude, current_longitude: current_longitude, image_url: viewUrl, chat_type: "normal", timeStamp: (Int(timeStamp)), audio_url: image_url, created_date: "", audio_duration: audioDuration,onSuccess:{ (success) in
+        self.viewModel.sendChatData(sender_id: (UserDefaultModule.shared.getUserData()?.user_id ?? ""), chat_id: self.chatId, type: typeVal, message: message, source_id: finalSourceID, current_latitude: current_latitude, current_longitude: current_longitude, image_url: viewUrl, chat_type: "normal", timeStamp: (Int(timeStamp)), audio_url: image_url, created_date: "", audio_duration: audioDuration,onSuccess:{ (success) in
             if success {
             }
         }) { (failure) in
@@ -761,7 +848,15 @@ extension ChatViewController: UITableViewDelegate, UITableViewDataSource {
         cell.buyNowButton.tag = indexPath.row
         
         if self.chatModelArray.count > indexPath.row {
-            cell.loadData(chatModel: self.chatModelArray[indexPath.row])
+            let item = self.chatModelArray[indexPath.row]
+            let prevItemId = indexPath.row > 0 ? (self.chatModelArray[indexPath.row - 1].itemId ?? "") : ""
+            if item.type == "about" && !prevItemId.isEmpty && prevItemId == (item.itemId ?? "") {
+                let copy = item
+                copy.type = "normal"
+                cell.loadData(chatModel: copy)
+            } else {
+                cell.loadData(chatModel: item)
+            }
         }
         
         cell.listImageView.tag = indexPath.row

@@ -29,6 +29,13 @@ class ProfileTableViewCell: UITableViewCell {
         self.AdsSwitch.onTintColor = UIColor(named: "ChatNameColor")
     }
     
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        self.AdsSwitch.isHidden = true
+        self.ArrowView.isHidden = false
+        self.notificationButton.isHidden = true
+    }
+
     func loadData(_ profileResult: ProfileResultModel?) {
         self.AdsSwitch.isOn = profileResult?.showMobileNo ?? false
     }

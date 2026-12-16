@@ -39,8 +39,10 @@
          self.dropDownButton.config(color: UIColor(named: "AppThemeColor"), font: UIFont(name: APP_FONT_REGULAR, size: 15), align: .right, title: "")
          self.textField.addDoneButtonOnKeyboard()
          self.textField.delegate = self
+         self.textField.addTarget(self, action: #selector(self.liveTextFieldChanged(_:)), for: .editingChanged)
          self.rightTextField.addDoneButtonOnKeyboard()
          self.rightTextField.delegate = self
+         self.rightTextField.addTarget(self, action: #selector(self.liveTextFieldChanged(_:)), for: .editingChanged)
          self.textView.textContainerInset = UIEdgeInsets.zero
          self.textView.textContainer.lineFragmentPadding = 0
          self.textView.addDoneButtonOnKeyboard()
@@ -301,6 +303,28 @@
      }
  }
  extension AddProductTableViewCell: UITextFieldDelegate {
+     @objc func liveTextFieldChanged(_ textField: UITextField) {
+         let section = textField.tag / 10
+         let value = textField.text ?? ""
+         if section == 1 {
+             ADD_EDIT_ITEM_MODEL.item_name = value
+         } else if section == 4 && textField == rightTextField {
+             ADD_EDIT_ITEM_MODEL.price = value
+         } else if section == 6 && textField == rightTextField, let filterID = filterData?.id {
+             let updateValue = Utility.shared.filterStringToDict(ADD_EDIT_ITEM_MODEL.filters)
+             updateValue.range.removeAll(where: { $0.id == filterID })
+             if !value.isEmpty {
+                 updateValue.range.append(FilterRangeModel(max_value: value, id: filterID, min_value: value))
+             }
+             ADD_EDIT_ITEM_MODEL.filters = Utility.shared.filterDictToString(updateValue)
+             self.updateFilterData = updateValue
+         } else if section == 9 && textField == rightTextField {
+             ADD_EDIT_ITEM_MODEL.shipping_cost = value
+         } else if section == 10 && textField == self.textField {
+             ADD_EDIT_ITEM_MODEL.youtube_link = value
+         }
+     }
+
      func textFieldDidBeginEditing(_ textField: UITextField) {
          let section = textField.tag / 10
          if section == 1 {

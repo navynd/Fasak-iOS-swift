@@ -66,6 +66,7 @@ class HomeViewController: UIViewController, customLocationDelegate, FilterDelega
     
     var localBannerData = [BannerDatumModel]()
     var isBannerEnabled = false
+    private static var hasShownLocationPopupThisSession = false
     
     
     override func viewDidLoad() {
@@ -170,6 +171,7 @@ class HomeViewController: UIViewController, customLocationDelegate, FilterDelega
         }
         self.collectionView.register(UINib(nibName: "ImageCollectionViewCell", bundle: nil), forCellWithReuseIdentifier: "ImageCollectionViewCell")
         self.collectionView.register(UINib(nibName: "HomeHeaderCollectionViewCell", bundle: nil), forCellWithReuseIdentifier: "HomeHeaderCollectionViewCell")
+        self.collectionView.register(FeedBannerCollectionViewCell.self, forCellWithReuseIdentifier: "FeedBannerCollectionViewCell")
         self.locationView.cornerViewRadius()
         
         // Add shadow to locationView
@@ -198,16 +200,46 @@ class HomeViewController: UIViewController, customLocationDelegate, FilterDelega
         self.loadBannerAddOns()
     }
     
+    private var isAdSenseEnabled: Bool {
+        let admin = ADMIN_VIEW_MODEL.adminModel?.result
+        return ((admin?.adsenseEnable ?? 0) == 1 || (admin?.googleAds ?? "").lowercased() == "enable") && !BANNNER_ID.isEmpty
+    }
+
+    /// Top Banner priority: 1) Admin Banner -> 2) Exact-location Banner -> 3) Google AdSense
+    private var activeTopBanners: [BannerDatumModel] {
+        let admin = ADMIN_VIEW_MODEL.adminModel?.result
+        if (admin?.banner ?? "").lowercased() == "enable", let adminBanners = admin?.bannerData, !adminBanners.isEmpty {
+            return adminBanners
+        }
+        if self.isBannerEnabled && !self.localBannerData.isEmpty {
+            return self.localBannerData
+        }
+        return []
+    }
+
+    private func isFeedAdRow(_ row: Int) -> Bool {
+        return isAdSenseEnabled && ((row + 1) % 9 == 0)
+    }
+
+    private func productIndex(forDisplayRow row: Int) -> Int {
+        return isAdSenseEnabled ? (row - (row / 9)) : row
+    }
+
+    private func displayRow(forProductIndex index: Int) -> Int {
+        return isAdSenseEnabled ? (index + (index / 8)) : index
+    }
+
     func loadBannerAddOns() {
-        //        self.bannerView.isHidden = true
-        
-        if self.isBannerEnabled {
+        // Priority 1 (Admin Banner) and Priority 2 (Location Banner) suppress top AdSense banner
+        if !self.activeTopBanners.isEmpty {
             self.bannerView.isHidden = true
             return
         }
         
-        if (ADMIN_VIEW_MODEL.adminModel?.result.googleAds ?? "").lowercased() == "enable" {
-            // MARK: Banner Ads AddOn
+        if isAdSenseEnabled {
+            self.bannerView.subviews.forEach { $0.removeFromSuperview() }
+            self.bannerView.layer.borderColor = UIColor.lightGray.cgColor
+            self.bannerView.layer.borderWidth = 1
             bannerView1 = GADBannerView(adSize: GADAdSizeBanner)
             bannerView1.translatesAutoresizingMaskIntoConstraints = false
             bannerView.addSubview(bannerView1)
@@ -215,8 +247,6 @@ class HomeViewController: UIViewController, customLocationDelegate, FilterDelega
             bannerView1.rightAnchor.constraint(equalTo: bannerView.rightAnchor, constant: 0).isActive = true
             bannerView1.topAnchor.constraint(equalTo: bannerView.topAnchor, constant: 0).isActive = true
             bannerView1.bottomAnchor.constraint(equalTo: bannerView.bottomAnchor, constant: 0).isActive = true
-            
-            
             
             self.bannerView1.frame  = self.bannerView.bounds
             self.bannerView.isHidden = false
@@ -227,7 +257,6 @@ class HomeViewController: UIViewController, customLocationDelegate, FilterDelega
         } else {
             self.bannerView.isHidden = true
         }
-        
     }
     private func configaNavigationBarUI(){
         worldwideView.backgroundColor = UIColor(named: "lineviewColor")
@@ -296,10 +325,30 @@ class HomeViewController: UIViewController, customLocationDelegate, FilterDelega
             self.collectionView.reloadData()
             self.collectionView.bringSubviewToFront(self.refreshControl)
             self.loadBannerAddOns()
+            self.presentLocationPopupIfNeeded()
         }) { (failure) in
             self.collectionView.reloadData()
         }
         self.loadData()
+    }
+
+    /// Respect Admin Panel `show_location_pop` flag (`enable`, `disable`, `both`).
+    private func presentLocationPopupIfNeeded() {
+        guard !HomeViewController.hasShownLocationPopupThisSession else { return }
+        let popMode = (ADMIN_VIEW_MODEL.adminModel?.result.showLocationPop ?? "off").lowercased()
+        let hasActiveLocation = !FILTER_DATA.location.isEmpty &&
+            FILTER_DATA.location.lowercased() != "worldwide" &&
+            FILTER_DATA.location.lowercased() != CURRENT_LOCATION.lowercased()
+        let shouldShow = (popMode == "both") || ((popMode == "enable" || popMode == "on") && !hasActiveLocation)
+        guard shouldShow else { return }
+        HomeViewController.hasShownLocationPopupThisSession = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, self.isViewLoaded, self.view.window != nil else { return }
+            let pageObj = LocationViewController()
+            pageObj.delegate = self
+            pageObj.locationString = FILTER_DATA.location
+            self.navigationController?.pushViewController(pageObj, animated: true)
+        }
     }
     
     func fetchBanners() {
@@ -365,11 +414,12 @@ class HomeViewController: UIViewController, customLocationDelegate, FilterDelega
         let product_id = ADMIN_VIEW_MODEL.productBeforeModel?.result.productCondition.filter({$0.id == Int(FILTER_DATA.product_condition)}).first?.id ?? 0
         
         
-        print(FILTER_DATA.distance ?? "")
-        if FILTER_DATA.distance == ""{
-            FILTER_DATA.distance = "\(ADMIN_VIEW_MODEL.adminModel?.result.distance ?? "")"
-            FILTER_DATA.distance_type = "\(ADMIN_VIEW_MODEL.adminModel?.result.distanceType ?? "")"
-            print(FILTER_DATA.distance ?? "")
+        if FILTER_DATA.distance == "" || !FILTER_DATA.isDistanceSlider {
+            let rule = FilterDataModel.distanceRule(for: FILTER_DATA.location)
+            FILTER_DATA.distance = rule.defaultKm
+        }
+        if (FILTER_DATA.distance_type ?? "").isEmpty {
+            FILTER_DATA.distance_type = "\(ADMIN_VIEW_MODEL.adminModel?.result.distanceType ?? "km")"
         }
         
         var Finalprice = ""
@@ -380,7 +430,13 @@ class HomeViewController: UIViewController, customLocationDelegate, FilterDelega
             Finalprice = FILTER_DATA.Price
         }
         
+        if self.offset > 0 && self.isLoadingMore {
+            return
+        }
+        self.isLoadingMore = true
+        
         self.viewModel.getItems(type: "search", price: Finalprice, search_key: FILTER_DATA.Search_key, category_id: FILTER_DATA.Category_id, subcategory_id: FILTER_DATA.subcategory_id, user_id: UserDefaultModule.shared.getUserData()?.user_id ?? "", item_id: FILTER_DATA.item_id, seller_id: FILTER_DATA.seller_id, sorting_id: FILTER_DATA.getSortID(), offset: "\(self.offset)", limit: "50", posted_within: FILTER_DATA.posted_within, distance: FILTER_DATA.distance, distance_type: FILTER_DATA.distance_type, lang_type: DEFAULT_LANGUAGE_CODE, filters: filterString, product_condition: "\(product_id)", child_category_id: FILTER_DATA.child_category_id, lon: FILTER_DATA.long, lat: FILTER_DATA.lat,search_type: search_type,promotionTags: self.promotionTags, onSuccess: { (success) in
+            self.isLoadingMore = false
             if self.offset == 0 {
                 self.itemModel.removeAll()
             }
@@ -394,8 +450,15 @@ class HomeViewController: UIViewController, customLocationDelegate, FilterDelega
                 }
             }
             else {
-                if self.viewModel.getItemModel?.result != nil {
-                    self.itemModel += self.viewModel.getItemModel!.result.items
+                if let result = self.viewModel.getItemModel?.result {
+                    let existingIDs = Set(self.itemModel.compactMap { $0.id })
+                    let uniqueNewItems = result.items.filter { item in
+                        guard let itemId = item.id else { return true }
+                        return !existingIDs.contains(itemId)
+                    }
+                    self.itemModel += uniqueNewItems
+                    // Stop pagination cleanly when backend returns fewer than requested limit or only duplicates
+                    self.isFound = result.items.count >= 50 && !uniqueNewItems.isEmpty
                     if (self.viewModel.getItemModel?.ads.count ?? 0) > 0 {
                         self.promotionTags = self.convertIntoJSONString(arrayObject: (self.viewModel.getItemModel?.ads ?? [String]())) ?? ""
                     }
@@ -421,16 +484,15 @@ class HomeViewController: UIViewController, customLocationDelegate, FilterDelega
             self.loadFilterData()
             
         }) { (failure) in
+            self.isLoadingMore = false
             self.refreshControl.endRefreshing()
             self.bottomLoader.stopAnimating()
             Utility.shared.stopAnimation(viewController: self)
         }
     }
     func startTimer() {
-        if timer != nil {
-            timer = nil
-            timer?.invalidate()
-        }
+        timer?.invalidate()
+        timer = nil
         timer = Timer.scheduledTimer(timeInterval: 5.0, target: self, selector: #selector(self.timerAct), userInfo: nil, repeats: true)
     }
     func stopTimer() {
@@ -489,14 +551,14 @@ extension HomeViewController: UICollectionViewDelegate, UICollectionViewDataSour
         if collectionView == self.collectionView {
             if self.noItemStackView.isHidden {
                 if section == 0 || section == 1 {
-                    if self.localBannerData.count > 0 && section == 0 {
+                    if self.activeTopBanners.count > 0 && section == 0 {
                         return 1
                     }
                     else if (ADMIN_VIEW_MODEL.adminModel?.result.category.count ?? 0) > 0 && section == 1{
                         return 1
                     }
                 } else {
-                    return self.itemModel.count
+                    return isAdSenseEnabled ? (self.itemModel.count + (self.itemModel.count / 8)) : self.itemModel.count
                 }
             }
             return 0
@@ -522,8 +584,9 @@ extension HomeViewController: UICollectionViewDelegate, UICollectionViewDataSour
         if collectionView == self.collectionView {
             if indexPath.section == 0 {
                 let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "HomeHeaderCollectionViewCell", for: indexPath) as! HomeHeaderCollectionViewCell
-                if self.localBannerData.count > 0 {
-                    cell.loadData(self.localBannerData)
+                let topBanners = self.activeTopBanners
+                if topBanners.count > 0 {
+                    cell.loadData(topBanners)
                     cell.homeVC = self
                  }
                 return cell
@@ -535,27 +598,21 @@ extension HomeViewController: UICollectionViewDelegate, UICollectionViewDataSour
                 return cell
             }
             else {
+                if isFeedAdRow(indexPath.row) {
+                    let adCell = collectionView.dequeueReusableCell(withReuseIdentifier: "FeedBannerCollectionViewCell", for: indexPath) as! FeedBannerCollectionViewCell
+                    adCell.configure(rootViewController: self, adUnitID: BANNNER_ID)
+                    return adCell
+                }
                 let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "ImageCollectionViewCell", for: indexPath) as! ImageCollectionViewCell
-                if self.itemModel.count > indexPath.row{
-                    cell.loadData(self.itemModel[indexPath.row], at: indexPath.row)
+                let itemIdx = productIndex(forDisplayRow: indexPath.row)
+                if self.itemModel.count > itemIdx && itemIdx >= 0 {
+                    cell.loadData(self.itemModel[itemIdx], at: itemIdx)
                     cell.delegate = self  // Set delegate for like button
                 }
-                if FILTER_DATA.getSortID() == "2"{
-                    if self.itemModel.count > indexPath.row && self.itemModel.count >= 50 {
-                        if indexPath.row == (self.itemModel.count - 1) && self.isFound {
-                            self.offset = self.itemModel.count
-                            self.bottomLoader.startAnimating()
-                            self.loadData()
-                        }
-                    }
-                }else{
-                    if self.itemModel.count > indexPath.row && self.itemModel.count >= 20 {
-                        if indexPath.row == (self.itemModel.count - 1) && self.isFound {
-                            self.offset = self.itemModel.count
-                            self.bottomLoader.startAnimating()
-                            self.loadData()
-                        }
-                    }
+                if self.itemModel.count >= 50 && itemIdx == (self.itemModel.count - 1) && self.isFound && !self.isLoadingMore {
+                    self.offset = self.itemModel.count
+                    self.bottomLoader.startAnimating()
+                    self.loadData()
                 }
                 
                 return cell
@@ -611,9 +668,11 @@ extension HomeViewController: UICollectionViewDelegate, UICollectionViewDataSour
     }
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         if collectionView == self.collectionView && indexPath.section == 2 {
-            if self.itemModel.count > indexPath.row {
+            guard !isFeedAdRow(indexPath.row) else { return }
+            let itemIdx = productIndex(forDisplayRow: indexPath.row)
+            if self.itemModel.count > itemIdx && itemIdx >= 0 {
                 let pageObj = ItemDetailsViewController()
-                pageObj.itemDetails = self.itemModel[indexPath.row]
+                pageObj.itemDetails = self.itemModel[itemIdx]
                 pageObj.likeDelegate = self
                 self.navigationController?.pushViewController(pageObj, animated: true)
             }
@@ -728,6 +787,10 @@ extension HomeViewController: UICollectionViewDelegate, UICollectionViewDataSour
                     heightMode = 90
                 }
             }
+            else if isFeedAdRow(indexPath.row) {
+                widthMode = self.collectionView.frame.width - 20
+                heightMode = 60
+            }
             else {
                 heightMode = 255
             }
@@ -837,9 +900,9 @@ extension HomeViewController: SearchDelegate, CategoryDelegate {
         self.loadData()
     }
     func locationAct(city: String, state: String, country: String,  countryCode: String, lat: String, long: String, location: String) {
-        if location == "worldwide" {
-            FILTER_DATA.distance = ""
-        }
+        let rule = FilterDataModel.distanceRule(for: location)
+        FILTER_DATA.distance = rule.defaultKm
+        FILTER_DATA.isDistanceSlider = false
         FILTER_DATA.location = location
         FILTER_DATA.city = city
         FILTER_DATA.state = state
@@ -847,10 +910,16 @@ extension HomeViewController: SearchDelegate, CategoryDelegate {
         FILTER_DATA.long = long
         FILTER_DATA.country = country
         UserDefaultModule.shared.setFilterData(FILTER_DATA)
+        // Clear stale location banner cache and re-fetch for new location
+        self.localBannerData.removeAll()
+        self.isBannerEnabled = false
+        self.fetchBanners()
+        self.loadBannerAddOns()
         self.itemModel.removeAll()
         self.collectionView.reloadData()
         self.offset = 0
         self.isFound = true
+        self.isLoadingMore = false
         self.loadFilterData()
         self.loadData()
     }
@@ -877,8 +946,13 @@ extension HomeViewController: likeDelegate, LikeButtonDelegate {
             self.itemModel[index].likesCount = count
         }
         
-        // Reload specific cell
-        self.collectionView.reloadItems(at: [IndexPath(item: index, section: 2)])
+        // Reload specific cell using display row index
+        let row = self.displayRow(forProductIndex: index)
+        if row < self.collectionView.numberOfItems(inSection: 2) {
+            self.collectionView.reloadItems(at: [IndexPath(item: row, section: 2)])
+        } else {
+            self.collectionView.reloadData()
+        }
         
         // Call API
         let Vm = ItemDetailsViewModel()
@@ -896,7 +970,12 @@ extension HomeViewController: likeDelegate, LikeButtonDelegate {
                 }
                 self.itemModel[index].likesCount = count
             }
-            self.collectionView.reloadItems(at: [IndexPath(item: index, section: 2)])
+            let revertRow = self.displayRow(forProductIndex: index)
+            if revertRow < self.collectionView.numberOfItems(inSection: 2) {
+                self.collectionView.reloadItems(at: [IndexPath(item: revertRow, section: 2)])
+            } else {
+                self.collectionView.reloadData()
+            }
         }
     }
 }
@@ -940,4 +1019,43 @@ extension HomeViewController: GADBannerViewDelegate{
     }
     
  }
+
+/// Collection cell wrapper for inline Google AdSense banners rendered after every 8 product items.
+final class FeedBannerCollectionViewCell: UICollectionViewCell {
+    private var bannerView: GADBannerView?
+    private var loadedUnitID: String = ""
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        contentView.backgroundColor = .white
+        contentView.layer.borderColor = UIColor.lightGray.cgColor
+        contentView.layer.borderWidth = 1
+        contentView.layer.cornerRadius = 4
+        contentView.clipsToBounds = true
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func configure(rootViewController: UIViewController, adUnitID: String) {
+        guard !adUnitID.isEmpty else { return }
+        if bannerView == nil || loadedUnitID != adUnitID {
+            bannerView?.removeFromSuperview()
+            let banner = GADBannerView(adSize: GADAdSizeBanner)
+            banner.translatesAutoresizingMaskIntoConstraints = false
+            banner.adUnitID = adUnitID
+            banner.rootViewController = rootViewController
+            contentView.addSubview(banner)
+            NSLayoutConstraint.activate([
+                banner.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
+                banner.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
+                banner.widthAnchor.constraint(lessThanOrEqualTo: contentView.widthAnchor)
+            ])
+            banner.load(GADRequest())
+            bannerView = banner
+            loadedUnitID = adUnitID
+        }
+    }
+}
 

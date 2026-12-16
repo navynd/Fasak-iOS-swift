@@ -206,22 +206,25 @@ class ItemDetailsViewController: UIViewController {
         cachedPairedFilters = pairedFilters
         pairedFiltersCount = pairedFilters.count
     }
-    func loadBannerView() {
+    private var isItemBannerEnabled: Bool {
+        let admin = ADMIN_VIEW_MODEL.adminModel?.result
+        return ((admin?.adsenseEnable ?? 0) == 1 || (admin?.googleAds ?? "").lowercased() == "enable") && !BANNNER_ID.isEmpty
+    }
 
-      
-        if (ADMIN_VIEW_MODEL.adminModel?.result.googleAds ?? "").lowercased() == "enable" {
+    func loadBannerView() {
+        if isItemBannerEnabled {
             // MARK: Banner Ads AddOn
             bannerView1 = GADBannerView(adSize: GADAdSizeBanner)
-            bannerView1.translatesAutoresizingMaskIntoConstraints = false
+            bannerView1.translatesAutoresizingMaskIntoConstraints = true
+            bannerView1.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             bannerView1.frame = CGRect(x: 0, y: 0, width: self.view.frame.width, height: 50)
+            bannerView1.layer.borderColor = UIColor.lightGray.cgColor
+            bannerView1.layer.borderWidth = 1
             self.bannerView1.adUnitID = BANNNER_ID
             self.bannerView1.load(GADRequest())
             self.bannerView1.delegate = self
             self.bannerView1.rootViewController = self
-            self.tableView.tableFooterView = self.bannerView1
         }
-
-         
     }
     func rightNavigationBarButtonItem() {
         let button: UIButton = UIButton(type: UIButton.ButtonType.custom)
@@ -285,6 +288,13 @@ class ItemDetailsViewController: UIViewController {
     @objc func rightBarButtonAct(_ sender: UIButton) {
         if sender.tag == 0 {
             if UserDefaultModule.shared.getUserData()?.user_id ?? "" == itemDetails?.sellerId ?? "" {
+                let editInterstitialEnabled = (ADMIN_VIEW_MODEL.adminModel?.result.addProductInterstitialAds ?? "").lowercased() == "enable" ||
+                    (ADMIN_VIEW_MODEL.adminModel?.result.industrialAdsEnabled ?? false)
+                InterstitialAdManager.shared.presentIfEnabled(
+                    from: self,
+                    unitID: ADMIN_VIEW_MODEL.adminModel?.result.addProductInterstitialAdsKey,
+                    featureEnabled: editInterstitialEnabled
+                )
                 let pageObj = AddProductViewController()
                 pageObj.isEditFlag = true
                 let productImage = itemDetails?.photos.map({$0.itemImage}).joined(separator: ",") ?? ""
@@ -472,6 +482,7 @@ class ItemDetailsViewController: UIViewController {
             self.present(alert, animated: true, completion: nil)
         }
         else {
+            InterstitialAdManager.shared.presentIfEnabled(from: self)
             let pageObj = ExchangeViewController()
             pageObj.itemDetails = self.itemDetails
             self.navigationController?.pushViewController(pageObj, animated: true)
@@ -806,8 +817,8 @@ extension ItemDetailsViewController: UITableViewDelegate, UITableViewDataSource,
     func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat {
         if section == 0 {
             // Section 0: Banner ad or spacing
-            if (ADMIN_VIEW_MODEL.adminModel?.result.googleAds ?? "").lowercased() == "enable" {
-                return 50
+            if isItemBannerEnabled {
+                return 54
             } else {
                 return 5
             }
@@ -837,10 +848,14 @@ extension ItemDetailsViewController: UITableViewDelegate, UITableViewDataSource,
     }
     func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
         if section == 0 {
-            if (ADMIN_VIEW_MODEL.adminModel?.result.googleAds ?? "").lowercased() == "enable" {
-                let footerView = UIView(frame: CGRect(x: 0, y: 0, width: tableView.frame.size.width, height: 50))
-                self.bannerView1.frame = footerView.bounds
-                footerView.addSubview(self.bannerView1)
+            if isItemBannerEnabled, let banner = self.bannerView1 {
+                let footerView = UIView(frame: CGRect(x: 0, y: 0, width: tableView.frame.size.width, height: 54))
+                footerView.backgroundColor = .white
+                footerView.layer.borderColor = UIColor.lightGray.cgColor
+                footerView.layer.borderWidth = 1
+                banner.frame = footerView.bounds
+                banner.removeFromSuperview()
+                footerView.addSubview(banner)
                 return footerView
             } else {
                 return nil
@@ -946,7 +961,7 @@ extension ItemDetailsViewController: UITableViewDelegate, UITableViewDataSource,
             
             cell.callButton.addTarget(self, action: #selector(self.callButtonAct(_:)), for: .touchUpInside)
             cell.mapImageView.isUserInteractionEnabled = true
-            //            cell.mapImageView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.directionGestureAct)))
+            cell.mapImageView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.directionGestureAct)))
             cell.userImageView.isUserInteractionEnabled = true
             cell.userImageView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.viewUserAct(_:))))
             return cell
@@ -1035,8 +1050,14 @@ extension ItemDetailsViewController: UITableViewDelegate, UITableViewDataSource,
         }))
         present(alert, animated: true, completion: nil)
     }
-    @objc func directionGestureAct()  {
-        if let url = URL(string: "http://maps.google.com/?saddr=\(self.delegate.currentLocation?.location?.coordinate.latitude ?? 0),\(self.delegate.currentLocation?.location?.coordinate.longitude ?? 0)&daddr=\(itemDetails?.latitude ?? 0),\(itemDetails?.longitude ?? 0)&directionsmode=driving&maptype=roadmap&key=\(GOOGLE_MANUAL_API_KEY)"){
+    @objc func directionGestureAct() {
+        InterstitialAdManager.shared.presentIfEnabled(from: self)
+        let srcLat = self.delegate.currentLocation?.location?.coordinate.latitude ?? 0
+        let srcLon = self.delegate.currentLocation?.location?.coordinate.longitude ?? 0
+        let dstLat = itemDetails?.latitude ?? 0
+        let dstLon = itemDetails?.longitude ?? 0
+        let urlStr = "https://www.google.com/maps/dir/?api=1&origin=\(srcLat),\(srcLon)&destination=\(dstLat),\(dstLon)&travelmode=driving"
+        if let url = URL(string: urlStr) {
             UIApplication.shared.open(url, options: [:], completionHandler: nil)
         }
     }
@@ -1066,13 +1087,25 @@ extension ItemDetailsViewController: UITableViewDelegate, UITableViewDataSource,
             }
         }
         else {
-            // BUYER action - Make phone call
-            if (itemDetails?.mobileNo ?? "") != "" && (UserDefaultModule.shared.getUserData()?.user_id ?? "") != "" {
-                if let callUrl = URL(string: "telprompt://+\(itemDetails?.mobileNo ?? "")".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""), UIApplication.shared.canOpenURL(callUrl) {
-                    UIApplication.shared.open(callUrl, options: [:], completionHandler: nil)
-                }
+            // BUYER action - Confirm before opening Phone dial pad
+            let phone = (itemDetails?.mobileNo ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if !phone.isEmpty && (UserDefaultModule.shared.getUserData()?.user_id ?? "") != "" {
+                let cleanNumber = phone.hasPrefix("+") ? phone : "+\(phone)"
+                let alert = UIAlertController(
+                    title: getLanguage["Call"] ?? "Call",
+                    message: "\(getLanguage["Call"] ?? "Call") \(cleanNumber)?",
+                    preferredStyle: .alert
+                )
+                alert.addAction(UIAlertAction(title: getLanguage["cancel"] ?? "Cancel", style: .cancel, handler: nil))
+                alert.addAction(UIAlertAction(title: getLanguage["Call"] ?? "Call", style: .default, handler: { _ in
+                    if let callUrl = URL(string: "tel://\(cleanNumber)".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""),
+                       UIApplication.shared.canOpenURL(callUrl) {
+                        UIApplication.shared.open(callUrl, options: [:], completionHandler: nil)
+                    }
+                }))
+                self.present(alert, animated: true, completion: nil)
             }
-            else{
+            else {
                 self.loadInitialVC()
             }
         }
