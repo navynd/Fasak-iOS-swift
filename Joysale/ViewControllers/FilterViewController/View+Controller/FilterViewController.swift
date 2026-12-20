@@ -66,9 +66,14 @@ class FilterViewController: UIViewController, UITextFieldDelegate {
         }
     }
     
+    private var isFilterAdEnabled: Bool {
+        let admin = ADMIN_VIEW_MODEL.adminModel?.result
+        return ((admin?.adsenseEnable ?? 0) == 1 || (admin?.googleAds ?? "").lowercased() == "enable") && !BANNNER_ID.isEmpty
+    }
+
     func loadBannerView() {
       
-        if (ADMIN_VIEW_MODEL.adminModel?.result.googleAds ?? "").lowercased() == "enable" {
+        if isFilterAdEnabled {
             // MARK: Banner Ads AddOn\
             bannerView1 = GADBannerView(adSize: GADAdSizeBanner)
             bannerView1.translatesAutoresizingMaskIntoConstraints = false
@@ -114,12 +119,13 @@ class FilterViewController: UIViewController, UITextFieldDelegate {
         if let isLeft = notification.userInfo?["isLeft"] as? Int {
             print(isLeft)
             if isLeft == 1 {
-                FILTER_DATA = FilterDataModel()
-                UserDefaultModule.shared.setFilterData(FILTER_DATA)
-                self.filterDelegate?.filterAct(FILTER_DATA)
+                // Cancel: leave previous filters intact and go back
                 self.navigationController?.popViewController(animated: true)
             }
             else {
+                // Reset: clear all filters and notify delegate
+                FILTER_DATA = FilterDataModel()
+                UserDefaultModule.shared.setFilterData(FILTER_DATA)
                 self.filterDelegate?.filterAct(FILTER_DATA)
                 self.navigationController?.popViewController(animated: true)
             }
@@ -182,12 +188,6 @@ class FilterViewController: UIViewController, UITextFieldDelegate {
                 return
             }
         }
-        
-        // Original save logic
-        if (FILTER_DATA.location != "" && FILTER_DATA.location.lowercased() != "WorldWide".lowercased() && !FILTER_DATA.isDistanceSlider && FILTER_DATA.location.lowercased() != CURRENT_LOCATION.lowercased()) {
-            FILTER_DATA.isDistanceSlider = true
-        }
-
         
         UserDefaultModule.shared.setFilterData(FILTER_DATA)
         //print("newissue1:\(UserDefaultModule.shared.getFilterData().distance ?? "0")")
@@ -400,8 +400,9 @@ class FilterViewController: UIViewController, UITextFieldDelegate {
 extension FilterViewController: UITableViewDelegate, UITableViewDataSource {
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         if section == 1 {
-            // Hide distance section when location is worldwide
-            if FILTER_DATA.location.lowercased() == "worldwide" || FILTER_DATA.location.isEmpty {
+            // Hide distance section when location is worldwide/empty or disabled by Admin
+            let sliderEnabled = ADMIN_VIEW_MODEL.adminModel?.result.distanceSliderEnable ?? true
+            if !sliderEnabled || FILTER_DATA.location.lowercased() == "worldwide" || FILTER_DATA.location.isEmpty {
                 return 0
             }
         }
@@ -428,8 +429,9 @@ extension FilterViewController: UITableViewDelegate, UITableViewDataSource {
     }
     func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
         if section == 1 {
-            // Hide distance section when location is worldwide
-            if FILTER_DATA.location.lowercased() == "worldwide" || FILTER_DATA.location.isEmpty {
+            // Hide distance section when location is worldwide/empty or disabled by Admin
+            let sliderEnabled = ADMIN_VIEW_MODEL.adminModel?.result.distanceSliderEnable ?? true
+            if !sliderEnabled || FILTER_DATA.location.lowercased() == "worldwide" || FILTER_DATA.location.isEmpty {
                 return 0
             }
         }
@@ -464,7 +466,7 @@ extension FilterViewController: UITableViewDelegate, UITableViewDataSource {
   
     func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat {
         if section == 2 {
-             if (ADMIN_VIEW_MODEL.adminModel?.result.googleAds ?? "").lowercased() == "enable" {
+             if isFilterAdEnabled {
                  return 50
              } else {
                  return 0
@@ -475,10 +477,10 @@ extension FilterViewController: UITableViewDelegate, UITableViewDataSource {
     
     func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
         if section == 2 {
-            if (ADMIN_VIEW_MODEL.adminModel?.result.googleAds ?? "").lowercased() == "enable" {
+            if isFilterAdEnabled, let adView = self.bannerView1 {
                 let footerView = UIView(frame: CGRect(x: 0, y: 0, width: tableView.frame.size.width, height: 50))
-                self.bannerView1.frame = footerView.frame
-                footerView.addSubview(self.bannerView1)
+                adView.frame = footerView.frame
+                footerView.addSubview(adView)
                 return footerView
             } else {
                 return nil
@@ -583,28 +585,26 @@ extension FilterViewController: UITableViewDelegate, UITableViewDataSource {
             let section = (sender.tag / 10)
              
             if section == 1 {
-                //print("checking:\(sender.value)")
-                if sender.value == 0.0{
-                    sender.value = 1.0
+                let rule = FilterDataModel.distanceRule(for: FILTER_DATA.location)
+                let unit = !(FILTER_DATA.distance_type ?? "").isEmpty ? FILTER_DATA.distance_type! : (ADMIN_VIEW_MODEL.adminModel?.result.distanceType ?? "km")
+                if sender.value <= 0.0 {
+                    FILTER_DATA.distance = rule.defaultKm
+                    FILTER_DATA.isDistanceSlider = false
+                } else {
+                    FILTER_DATA.distance = "\(Int(sender.value))"
+                    FILTER_DATA.isDistanceSlider = true
                 }
-                FILTER_DATA.distance = "\(Int(sender.value))"
-                //print("newissue:\(FILTER_DATA.distance ?? "")")
                 
                 // Update the cell's distance button in real-time without reloading entire table
                 if let cell = self.tableView.cellForRow(at: IndexPath(row: 0, section: 1)) as? FilterTableViewCell {
-                    // Check if value is 1 (not set state)
-                    if Int(sender.value) == 1 {
-                        cell.distanceButton.setTitle("Not set", for: .normal)
-                        cell.distanceButton.isHidden = false
-                        
-                        // Update icon colors to gray (headercolor)
+                    let displayVal = Int(FILTER_DATA.distance ?? "") ?? 0
+                    if displayVal <= 0 {
+                        cell.distanceButton.isHidden = true
                         cell.homeFilterImageView.tintColor = UIColor(named: "headercolor")
                         cell.destinationFilterImageView.tintColor = UIColor(named: "headercolor")
                     } else {
-                        cell.distanceButton.setTitle("\(Int(sender.value)) km", for: .normal)
+                        cell.distanceButton.setTitle("\(displayVal) \(unit)", for: .normal)
                         cell.distanceButton.isHidden = false
-                        
-                        // Update icon colors to red
                         cell.homeFilterImageView.tintColor = UIColor(named: "AppRedcolur")
                         cell.destinationFilterImageView.tintColor = UIColor(named: "AppRedcolur")
                     }
@@ -770,7 +770,11 @@ extension FilterViewController: SearchDelegate, CategoryDelegate, ProductConditi
 
 extension FilterViewController: GADBannerViewDelegate{
     //banner view delegate
+    func bannerViewDidReceiveAd(_ bannerView: GADBannerView) {
+    }
+
     func adViewDidReceiveAd(_ bannerView: GADBannerView) {
+        bannerViewDidReceiveAd(bannerView)
     }
 
     func bannerView(_ bannerView: GADBannerView, didFailToReceiveAdWithError error: Error) {

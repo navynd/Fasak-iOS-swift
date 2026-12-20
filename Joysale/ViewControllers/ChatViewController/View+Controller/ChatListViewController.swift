@@ -183,7 +183,7 @@
          pageObj.receiverId = "\(self.chatListArray[indexPath.section].userId ?? 0)"
          pageObj.chatId = "\(self.chatListArray[indexPath.section].chatId ?? 0)"
          pageObj.item_name = "\(self.chatListArray[indexPath.section].item_name ?? "")"
-         pageObj.item_Img = "\(self.chatListArray[indexPath.section].userImage ?? "")"
+         pageObj.item_Img = ""
          self.navigationController?.pushViewController(pageObj, animated: true)
      }
 

@@ -321,31 +321,30 @@ extension EditProfileViewController {
 }
 extension EditProfileViewController: FUIAuthDelegate {
     private func completeVerifiedPhoneUpdate(strippedPhone: String) {
-        if (self.profileData?.mobileNo ?? "") != strippedPhone {
+        let previousMobile = self.profileData?.mobileNo ?? ""
+        if previousMobile != strippedPhone {
             self.profileData?.mobileNo = strippedPhone
             if (self.profileData?.userImg ?? "").contains("/logo/") {
                 self.profileData?.userImg = ""
             }
             Utility.shared.startAnimation(viewController: self)
-            self.viewModel.editProfileData(user_id: UserDefaultModule.shared.getUserData()?.user_id ?? "", email: self.profileData?.email ?? "", full_name: self.profileData?.fullName ?? "", first_name: "", last_name: "", mobile_no: self.profileData?.mobileNo ?? "", isFromFB: 2, show_mobile_no: self.profileData?.showMobileNo ?? false, user_img: self.profileData?.userImg ?? "", fb_profileurl: "", facebook_id: self.profileData?.facebookId ?? "", fb_phone: "", country_name: self.profileData?.country ?? "", city_name: self.profileData?.city ?? "", state_name: self.profileData?.state ?? "", location: self.profileData?.location ?? "", show_location_pop: "", old_mobile_no: self.profileData?.mobileNo ?? "", BucketId: "", onSuccess: { (success) in
+            self.viewModel.editProfileData(user_id: UserDefaultModule.shared.getUserData()?.user_id ?? "", email: self.profileData?.email ?? "", full_name: self.profileData?.fullName ?? "", first_name: "", last_name: "", mobile_no: strippedPhone, isFromFB: 2, show_mobile_no: self.profileData?.showMobileNo ?? false, user_img: self.profileData?.userImg ?? "", fb_profileurl: "", facebook_id: self.profileData?.facebookId ?? "", fb_phone: "", country_name: self.profileData?.country ?? "", city_name: self.profileData?.city ?? "", state_name: self.profileData?.state ?? "", location: self.profileData?.location ?? "", show_location_pop: "", old_mobile_no: previousMobile, BucketId: "", onSuccess: { (success) in
                 Utility.shared.stopAnimation(viewController: self)
                 if !success {
+                    self.profileData?.mobileNo = previousMobile
                     let alert = UIAlertController(title: nil, message: self.viewModel.tosModel?.message ?? "", preferredStyle: .alert)
-                    alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "", style: .default, handler: { _ in
-                        if success {
-                            self.navigationController?.popViewController(animated: true)
-                        }
-                    }))
+                    alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "", style: .default, handler: nil))
                     self.present(alert, animated: true, completion: nil)
                 }
                 else {
+                    self.profileData?.verification.mobNo = true
                     self.loadData()
                 }
+                self.tableView.reloadData()
             }) { (failure) in
+                self.profileData?.mobileNo = previousMobile
                 Utility.shared.stopAnimation(viewController: self)
             }
-            self.profileData?.verification.mobNo = true
-            self.tableView.reloadData()
         }
     }
 

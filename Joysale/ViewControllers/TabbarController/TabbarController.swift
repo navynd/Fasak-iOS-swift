@@ -22,6 +22,35 @@ class TabbarController: UITabBarController, UITabBarControllerDelegate {
     var interstitial                :GADInterstitialAd?
     var INTERESTITIAL_KEYS          = ""
     var getFreePost                 = Int()
+
+    private var customTabBarContainer: UIView?
+    private var customTabBarButtons: [UIButton] = []
+    private var customTabBarImageViews: [UIImageView] = []
+    private var customTabBarTitleLabels: [UILabel] = []
+    private var customTabBarBadgeLabels: [Int: UILabel] = [:]
+    private var tabBarHiddenObservation: NSKeyValueObservation?
+    private var usesClassicCustomTabBar: Bool {
+        if #available(iOS 26.0, *) {
+            return true
+        }
+        return false
+    }
+
+    override var selectedIndex: Int {
+        didSet {
+            updateCustomTabBarSelection()
+        }
+    }
+
+    override var selectedViewController: UIViewController? {
+        didSet {
+            updateCustomTabBarSelection()
+        }
+    }
+
+    deinit {
+        tabBarHiddenObservation?.invalidate()
+    }
     
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -30,7 +59,17 @@ class TabbarController: UITabBarController, UITabBarControllerDelegate {
         self.profileNavigationController.setNavigationBarHidden(true, animated: false)
         setNavigationDetails()
         self.configUI()
+        self.setupClassicTabBarIfNeeded()
         self.loadData()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        if usesClassicCustomTabBar, let container = customTabBarContainer {
+            self.tabBar.alpha = 0
+            self.tabBar.isUserInteractionEnabled = false
+            self.view.bringSubviewToFront(container)
+        }
     }
 
     func loadAds() {
@@ -223,7 +262,7 @@ class TabbarController: UITabBarController, UITabBarControllerDelegate {
        
         self.tabBar.unselectedItemTintColor = UIColor.gray
         self.tabBar.tintColor = UIColor(named: "AppThemeColor") ?? .white
-        //        self.tabBar.isTranslucent = false
+        self.tabBar.isTranslucent = false
         viewControllers = tabBarList
         
         self.extendedLayoutIncludesOpaqueBars = true
@@ -251,7 +290,7 @@ class TabbarController: UITabBarController, UITabBarControllerDelegate {
                 self.navigationController?.present(vc, animated: true, completion: nil)
                 return false
             } else if !(viewController.isKind(of: ChatListViewController.self) || viewController.isKind(of: ProfileViewController.self)){
-                self.tabBar.isUserInteractionEnabled = false
+                self.setTabBarInteractionEnabled(false)
                 DispatchQueue.main.async{
                     self.loadSubScriptionData()
                 }
@@ -269,9 +308,8 @@ class TabbarController: UITabBarController, UITabBarControllerDelegate {
     }
     func loadSubScriptionData(){
         
-        self.tabBar.isUserInteractionEnabled = true
+        self.setTabBarInteractionEnabled(true)
         self.selectedIndex = 2
-        self.presentInterstitialAds()
 
      
         let group = DispatchGroup()
@@ -295,14 +333,14 @@ class TabbarController: UITabBarController, UITabBarControllerDelegate {
         }
         group.notify(queue: DispatchQueue.main) {
             if value {
-                self.tabBar.isUserInteractionEnabled = true
+                self.setTabBarInteractionEnabled(true)
                 self.selectedIndex = 2
 //                self.presentInterstitialAds()
             }
             else {
                 print("Response:\(value)")
                 let pageObj = SubscribePlanPage()
-                self.tabBar.isUserInteractionEnabled = true
+                self.setTabBarInteractionEnabled(true)
 //                pageObj.from_page = "camera"
                 self.navigationController?.pushViewController(pageObj, animated: true)
             }
@@ -313,18 +351,21 @@ class TabbarController: UITabBarController, UITabBarControllerDelegate {
         if UserDefaultModule.shared.getUserData()?.user_id != nil {
             ADMIN_VIEW_MODEL.getCountData(onSuccess: { (success) in
                 if success {
-                    if (ADMIN_VIEW_MODEL.getCountModel?.notificationCount ?? 0) > 0 {
-                        self.profileVC.tabBarItem.badgeValue = "\(ADMIN_VIEW_MODEL.getCountModel?.notificationCount ?? 0)"
+                    let notificationCount = ADMIN_VIEW_MODEL.getCountModel?.notificationCount ?? 0
+                    if notificationCount > 0 {
+                        self.profileVC.tabBarItem.badgeValue = "\(notificationCount)"
                     }
                     else {
                         self.profileVC.tabBarItem.badgeValue = nil
                     }
-                    if (ADMIN_VIEW_MODEL.getCountModel?.chatCount ?? 0) > 0 {
-                        self.chatVC.tabBarItem.badgeValue = "\(ADMIN_VIEW_MODEL.getCountModel?.chatCount ?? 0)"
+                    let chatCount = ADMIN_VIEW_MODEL.getCountModel?.chatCount ?? 0
+                    if chatCount > 0 {
+                        self.chatVC.tabBarItem.badgeValue = "\(chatCount)"
                     }
                     else {
                         self.chatVC.tabBarItem.badgeValue = nil
                     }
+                    self.updateCustomTabBarBadges(chatCount: chatCount, notificationCount: notificationCount)
                 }
             }) { (failure) in
             }
@@ -394,7 +435,7 @@ class TabbarController: UITabBarController, UITabBarControllerDelegate {
             button.contentEdgeInsets = UIEdgeInsets(top: 0, left: -6, bottom: 0, right: 6)
         }
         button.frame = CGRect(x: 0, y: 0, width: 30, height: 30)
-        let barButton = UIBarButtonItem(customView: button)
+        let barButton = UIBarButtonItem(customView: button).withoutLiquidGlass()
 //        self.navigationItem.leftBarButtonItem = barButton
         button.tintColor = UIColor.black
         button.tag = 0
@@ -413,7 +454,7 @@ class TabbarController: UITabBarController, UITabBarControllerDelegate {
         button1.frame = CGRect(x: 0, y: 0, width: 30, height: 30)
         button1.contentEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: -6)
 
-        let barButton1 = UIBarButtonItem(customView: button1)
+        let barButton1 = UIBarButtonItem(customView: button1).withoutLiquidGlass()
         self.navigationItem.rightBarButtonItems = [barButton1,barButton]
         
         navigationBarAppearace.barTintColor = UIColor.white
@@ -427,10 +468,15 @@ class TabbarController: UITabBarController, UITabBarControllerDelegate {
         // Change Tabbar Background Color
         if #available(iOS 13.0, *) {
             let appearance = tabBar.standardAppearance
+            appearance.configureWithOpaqueBackground()
             appearance.shadowImage = nil
             appearance.shadowColor = nil
-            appearance.backgroundColor = UIColor(named: "whitecolor")
-            tabBar.standardAppearance = appearance;
+            appearance.backgroundColor = UIColor(named: "whitecolor") ?? .white
+            tabBar.standardAppearance = appearance
+            if #available(iOS 15.0, *) {
+                tabBar.scrollEdgeAppearance = appearance
+            }
+            tabBar.isTranslucent = false
         } else {
             tabBar.shadowImage = UIImage()
             tabBar.backgroundImage = UIImage()
@@ -438,7 +484,195 @@ class TabbarController: UITabBarController, UITabBarControllerDelegate {
         }
         tabBar.layer.backgroundColor = (UIColor(named: "whitecolor") ?? .white).cgColor
     }
-    
+
+    // MARK: - Classic Flat Tab Bar (Removes iOS 26+ Liquid Glass Pill)
+    private func setTabBarInteractionEnabled(_ enabled: Bool) {
+        if usesClassicCustomTabBar {
+            customTabBarContainer?.isUserInteractionEnabled = enabled
+            self.tabBar.isUserInteractionEnabled = false
+        } else {
+            self.tabBar.isUserInteractionEnabled = enabled
+        }
+    }
+
+    private func setupClassicTabBarIfNeeded() {
+        guard usesClassicCustomTabBar, customTabBarContainer == nil else { return }
+
+        // Keep native tab bar present for safe-area layout, but completely invisible & non-interactive.
+        self.tabBar.alpha = 0
+        self.tabBar.isUserInteractionEnabled = false
+
+        let container = UIView()
+        container.translatesAutoresizingMaskIntoConstraints = false
+        container.backgroundColor = UIColor(named: "whitecolor") ?? .white
+        container.clipsToBounds = false
+
+        let topBorder = UIView()
+        topBorder.translatesAutoresizingMaskIntoConstraints = false
+        topBorder.backgroundColor = UIColor(white: 0.85, alpha: 1.0)
+        container.addSubview(topBorder)
+
+        let stack = UIStackView()
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.axis = .horizontal
+        stack.distribution = .fillEqually
+        stack.alignment = .fill
+        stack.semanticContentAttribute = .forceLeftToRight
+        container.addSubview(stack)
+
+        self.view.addSubview(container)
+        NSLayoutConstraint.activate([
+            container.leadingAnchor.constraint(equalTo: self.view.leadingAnchor),
+            container.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
+            container.bottomAnchor.constraint(equalTo: self.view.bottomAnchor),
+
+            topBorder.topAnchor.constraint(equalTo: container.topAnchor),
+            topBorder.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            topBorder.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            topBorder.heightAnchor.constraint(equalToConstant: 0.5),
+
+            stack.topAnchor.constraint(equalTo: container.topAnchor),
+            stack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            stack.heightAnchor.constraint(equalToConstant: 56),
+            stack.bottomAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.bottomAnchor)
+        ])
+
+        customTabBarButtons.removeAll()
+        customTabBarImageViews.removeAll()
+        customTabBarTitleLabels.removeAll()
+        customTabBarBadgeLabels.removeAll()
+
+        let controllers = self.viewControllers ?? []
+        for (index, vc) in controllers.enumerated() {
+            let itemContainer = UIView()
+            itemContainer.backgroundColor = .clear
+
+            let imageView = UIImageView()
+            imageView.translatesAutoresizingMaskIntoConstraints = false
+            imageView.contentMode = .scaleAspectFit
+            imageView.image = vc.tabBarItem.image?.withRenderingMode(.alwaysOriginal)
+
+            let titleLabel = UILabel()
+            titleLabel.translatesAutoresizingMaskIntoConstraints = false
+            titleLabel.text = vc.tabBarItem.title
+            titleLabel.textAlignment = .center
+            titleLabel.numberOfLines = 1
+            titleLabel.adjustsFontSizeToFitWidth = true
+            titleLabel.minimumScaleFactor = 0.7
+
+            let badgeLabel = UILabel()
+            badgeLabel.translatesAutoresizingMaskIntoConstraints = false
+            badgeLabel.backgroundColor = .systemRed
+            badgeLabel.textColor = .white
+            badgeLabel.font = UIFont.systemFont(ofSize: 10, weight: .bold)
+            badgeLabel.textAlignment = .center
+            badgeLabel.layer.cornerRadius = 8
+            badgeLabel.clipsToBounds = true
+            badgeLabel.isHidden = true
+
+            let button = UIButton(type: .custom)
+            button.translatesAutoresizingMaskIntoConstraints = false
+            button.tag = index
+            button.backgroundColor = .clear
+            button.addTarget(self, action: #selector(handleCustomTabTap(_:)), for: .touchUpInside)
+
+            itemContainer.addSubview(imageView)
+            itemContainer.addSubview(titleLabel)
+            itemContainer.addSubview(badgeLabel)
+            itemContainer.addSubview(button)
+
+            let isCameraTab = (index == 2)
+            let iconSize: CGFloat = isCameraTab ? 42 : 24
+            let iconToTitleSpacing: CGFloat = isCameraTab ? 1 : 3
+
+            NSLayoutConstraint.activate([
+                titleLabel.topAnchor.constraint(equalTo: itemContainer.topAnchor, constant: 41),
+                titleLabel.leadingAnchor.constraint(equalTo: itemContainer.leadingAnchor, constant: 2),
+                titleLabel.trailingAnchor.constraint(equalTo: itemContainer.trailingAnchor, constant: -2),
+                titleLabel.bottomAnchor.constraint(lessThanOrEqualTo: itemContainer.bottomAnchor, constant: -2),
+
+                imageView.bottomAnchor.constraint(equalTo: titleLabel.topAnchor, constant: -iconToTitleSpacing),
+                imageView.centerXAnchor.constraint(equalTo: itemContainer.centerXAnchor),
+                imageView.widthAnchor.constraint(equalToConstant: iconSize),
+                imageView.heightAnchor.constraint(equalToConstant: iconSize),
+
+                badgeLabel.topAnchor.constraint(equalTo: itemContainer.topAnchor, constant: 4),
+                badgeLabel.leadingAnchor.constraint(equalTo: imageView.trailingAnchor, constant: -6),
+                badgeLabel.heightAnchor.constraint(equalToConstant: 16),
+                badgeLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 16),
+
+                button.topAnchor.constraint(equalTo: itemContainer.topAnchor),
+                button.bottomAnchor.constraint(equalTo: itemContainer.bottomAnchor),
+                button.leadingAnchor.constraint(equalTo: itemContainer.leadingAnchor),
+                button.trailingAnchor.constraint(equalTo: itemContainer.trailingAnchor)
+            ])
+
+            stack.addArrangedSubview(itemContainer)
+            customTabBarButtons.append(button)
+            customTabBarImageViews.append(imageView)
+            customTabBarTitleLabels.append(titleLabel)
+            customTabBarBadgeLabels[index] = badgeLabel
+        }
+
+        customTabBarContainer = container
+        updateCustomTabBarSelection()
+        container.isHidden = self.tabBar.isHidden
+
+        tabBarHiddenObservation = self.tabBar.observe(\.isHidden, options: [.new]) { [weak self] _, change in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.customTabBarContainer?.isHidden = change.newValue ?? self.tabBar.isHidden
+            }
+        }
+    }
+
+    @objc private func handleCustomTabTap(_ sender: UIButton) {
+        let index = sender.tag
+        guard let controllers = self.viewControllers, index >= 0, index < controllers.count else { return }
+        let targetVC = controllers[index]
+        guard self.tabBarController(self, shouldSelect: targetVC) else { return }
+        self.selectedIndex = index
+        self.tabBar(self.tabBar, didSelect: targetVC.tabBarItem)
+        updateCustomTabBarSelection()
+    }
+
+    private func updateCustomTabBarSelection() {
+        guard let controllers = self.viewControllers, !customTabBarImageViews.isEmpty else { return }
+        let activeColor = UIColor(named: "AppThemeColor") ?? .systemBlue
+        let inactiveColor = UIColor.gray
+        let current = self.selectedIndex
+
+        for (index, vc) in controllers.enumerated() {
+            guard index < customTabBarImageViews.count, index < customTabBarTitleLabels.count else { continue }
+            let isSelected = (index == current)
+            let image = isSelected ? (vc.tabBarItem.selectedImage ?? vc.tabBarItem.image) : vc.tabBarItem.image
+            customTabBarImageViews[index].image = image?.withRenderingMode(.alwaysOriginal)
+            customTabBarImageViews[index].tintColor = isSelected ? activeColor : inactiveColor
+            customTabBarTitleLabels[index].text = vc.tabBarItem.title
+            customTabBarTitleLabels[index].textColor = isSelected ? activeColor : inactiveColor
+            customTabBarTitleLabels[index].font = UIFont.systemFont(ofSize: 9.5, weight: isSelected ? .semibold : .regular)
+        }
+    }
+
+    private func updateCustomTabBarBadges(chatCount: Int, notificationCount: Int) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.applyBadge(count: chatCount, toIndex: 3)
+            self.applyBadge(count: notificationCount, toIndex: 4)
+        }
+    }
+
+    private func applyBadge(count: Int, toIndex index: Int) {
+        guard let label = customTabBarBadgeLabels[index] else { return }
+        if count > 0 {
+            label.text = count > 99 ? "99+" : " \(count) "
+            label.isHidden = false
+        } else {
+            label.text = nil
+            label.isHidden = true
+        }
+    }
 }
 extension TabbarController: SearchDelegate, CategoryDelegate, FilterDelegate {
     func filterAct(_ filterData: FilterDataModel) {
@@ -454,9 +688,6 @@ extension TabbarController: SearchDelegate, CategoryDelegate, FilterDelegate {
     func updateSearchData(_ searchData: FilterDataModel) {
         self.setNavigationDetails()
         FILTER_DATA = searchData
-        if FILTER_DATA.location.lowercased() != CURRENT_LOCATION.lowercased() && FILTER_DATA.location.lowercased() != "WorldWide".lowercased(){
-            FILTER_DATA.isDistanceSlider = true
-        }
         UserDefaultModule.shared.setFilterData(FILTER_DATA)
         self.homeVC.itemModel.removeAll()
         self.homeVC.collectionView.reloadData()

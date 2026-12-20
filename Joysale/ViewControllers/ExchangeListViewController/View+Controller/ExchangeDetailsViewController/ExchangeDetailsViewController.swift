@@ -77,6 +77,7 @@
      }
      override func viewWillDisappear(_ animated: Bool) {
          self.navigationController?.isNavigationBarHidden = false
+         CURRENT_CHAT = ""
          NotificationCenter.default.removeObserver(self, name: Notification.Name("BarButtonAction"), object: nil)
      }
      @objc func barButtonAction(_ notification: Notification) {

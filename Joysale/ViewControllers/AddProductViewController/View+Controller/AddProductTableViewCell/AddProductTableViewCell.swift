@@ -90,18 +90,23 @@
              self.rightImageView.isHidden = false
              self.rightTextField.placeholder = ""
              if filterData.type == "dropdown" {
+                 var labels = [String]()
                  for id in updateFilterData?.dropdown ?? [FilterSubModel]() {
                      if let parentVal = filterData.values.filter({$0.parentId == id.id && filterData.categoryType == id.catType}).first {
-                         self.rightTextField.text = parentVal.parentLabel
+                         labels.append(parentVal.parentLabel)
                      }
                  }
+                 self.rightTextField.text = labels.joined(separator: ", ")
              }
              else if filterData.type == "multilevel" {
+                 var labels = [String]()
                  for id in updateFilterData?.multilevel ?? [FilterSubModel]() {
-                     if let child = filterData.values.filter({$0.parentValues.contains(where: {$0.childId == id.id && id.catType == filterData.categoryType})}).first {
-                         self.rightTextField.text = child.parentValues.filter({i in (updateFilterData?.multilevel.contains(where: {$0.id == i.childId && $0.catType == filterData.categoryType}) ?? false)}).first?.childName ?? ""
+                     if let sub = filterData.values.first(where: { $0.parentValues.contains(where: { $0.childId == id.id && id.catType == filterData.categoryType }) }),
+                        let child = sub.parentValues.first(where: { $0.childId == id.id }) {
+                         labels.append(child.childName)
                      }
                  }
+                 self.rightTextField.text = labels.joined(separator: ", ")
              }
          }
          else if filterData.type == "range" {
@@ -350,8 +355,10 @@
              if updateValue.range.count > 0 && updateValue.range.contains(where: {$0.id == filterData?.id ?? ""}) {
                  updateValue.range.removeAll(where: {$0.id == filterData?.id ?? ""})
              }
-             updateValue.range.append(FilterRangeModel(max_value: self.rightTextField.text!, id: filterData?.id ?? "", min_value: self.rightTextField.text!))
-             
+             let rangeText = (self.rightTextField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+             if !rangeText.isEmpty {
+                 updateValue.range.append(FilterRangeModel(max_value: rangeText, id: filterData?.id ?? "", min_value: rangeText))
+             }
              ADD_EDIT_ITEM_MODEL.filters = Utility.shared.filterDictToString(updateValue)
          }
          else if section == 9 && textField == rightTextField {
@@ -370,7 +377,7 @@
              let strLength = textField.text?.count ?? 0
              let lngthToAdd = string.count
              let lengthCount = strLength + lngthToAdd
-             if lengthCount > 30 {
+             if lengthCount > 70 {
                  return false
              }
               return true

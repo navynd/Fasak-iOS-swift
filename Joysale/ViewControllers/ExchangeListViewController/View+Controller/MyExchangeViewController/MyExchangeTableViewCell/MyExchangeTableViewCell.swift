@@ -66,7 +66,8 @@ class MyExchangeTableViewCell: UITableViewCell {
         
 //        self.myProductImageView.sd_setImage(with: URL(string: exchangeData.myProduct.itemImage), placeholderImage: #imageLiteral(resourceName: "applogo") , completed: nil)
 //        self.exchangerImageView.sd_setImage(with: URL(string: exchangeData.exchangeProduct.itemImage), placeholderImage: #imageLiteral(resourceName: "applogo") , completed: nil)
-        self.exchangeStatusButton.setTitle(getLanguage[exchangeData.status.lowercased()], for: .normal)
+        let statusKey = (exchangeData.status ?? "").lowercased()
+        self.exchangeStatusButton.setTitle(getLanguage[statusKey] ?? exchangeData.status, for: .normal)
     }
 
     override func setSelected(_ selected: Bool, animated: Bool) {

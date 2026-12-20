@@ -71,6 +71,8 @@ class SignupViewController: UIViewController {
         self.loginButton.setBorder(color: UIColor(named: "AppThemeColor"))
         self.loginButton.backgroundColor = UIColor(named: "clearcolor")
         self.signupButton.backgroundColor = UIColor(named: "AppThemeColor")
+        NotificationCenter.default.removeObserver(self, name: UIResponder.keyboardWillShowNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: UIResponder.keyboardWillHideNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(self.keyboardWillShow(sender:)), name: UIResponder.keyboardWillShowNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(self.keyboardWillHide(sender:)), name: UIResponder.keyboardWillHideNotification, object: nil)
         for errorLabel in errorCollectionLabel {
@@ -255,18 +257,19 @@ extension SignupViewController: UITextFieldDelegate {
         if isBackSpace == -92 {
             return true
         }
-        if textField == userNameTextfield || textField == fullNameTextField {
-            if textField == fullNameTextField {
-                let allowedCharacters = CharacterSet(charactersIn:".0123456789")//Here change this characters based on your requirement
-                let characterSet = CharacterSet(charactersIn: string)
-                if allowedCharacters.isSuperset(of: characterSet) {
-                    return true
-                }
+        if textField == userNameTextfield {
+            if string.containsEmoji || string.contains(" ") {
+                return false
             }
+            let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "_.-"))
+            return allowed.isSuperset(of: CharacterSet(charactersIn: string))
+        }
+        else if textField == fullNameTextField {
             if string.containsEmoji {
                 return false
             }
-            return !(string.rangeOfCharacter(from: CharacterSet.letters) == nil) || (string.contains(" "))
+            let allowedCharacters = CharacterSet.letters.union(CharacterSet(charactersIn: " ."))
+            return allowedCharacters.isSuperset(of: CharacterSet(charactersIn: string))
         }
         else if textField == mobileTextField {
             let allowedCharacters = CharacterSet(charactersIn:".0123456789")//Here change this characters based on your requirement

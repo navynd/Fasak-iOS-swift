@@ -16,11 +16,15 @@ import GoogleMobileAds
 final class InterstitialAdManager: NSObject, GADFullScreenContentDelegate {
     static let shared = InterstitialAdManager()
     private var interstitialAd: GADInterstitialAd?
+    private var presentingAd: GADInterstitialAd?
     private var isLoading = false
+    private var lastAdUnitID: String?
+    private var dismissCompletion: (() -> Void)?
 
     func preload(unitID: String? = nil) {
         let adUnit = (unitID?.isEmpty == false) ? unitID! : INTERESTITIAL_KEY
-        guard !adUnit.isEmpty, !isLoading, interstitialAd == nil else { return }
+        guard !adUnit.isEmpty, !isLoading, interstitialAd == nil, presentingAd == nil else { return }
+        lastAdUnitID = adUnit
         isLoading = true
         GADInterstitialAd.load(withAdUnitID: adUnit, request: GADRequest()) { [weak self] ad, error in
             guard let self = self else { return }
@@ -34,47 +38,97 @@ final class InterstitialAdManager: NSObject, GADFullScreenContentDelegate {
         }
     }
 
-    func presentIfEnabled(from viewController: UIViewController?, unitID: String? = nil, featureEnabled: Bool = true) {
+    func presentIfEnabled(from viewController: UIViewController?, unitID: String? = nil, featureEnabled: Bool = true, onDismiss: (() -> Void)? = nil) {
         let admin = ADMIN_VIEW_MODEL.adminModel?.result
         let globallyEnabled = (admin?.industrialAdsEnabled ?? false) ||
             ((admin?.adsenseEnable ?? 0) == 1) ||
             ((admin?.googleAds ?? "").lowercased() == "enable") ||
-            !(admin?.interestitialKeyIos ?? "").isEmpty
-        guard featureEnabled && globallyEnabled else { return }
-
-        let adUnit = (unitID?.isEmpty == false) ? unitID! : INTERESTITIAL_KEY
-        guard !adUnit.isEmpty, let hostVC = viewController else { return }
-
-        if let readyAd = interstitialAd {
-            interstitialAd = nil
-            readyAd.fullScreenContentDelegate = self
-            readyAd.present(fromRootViewController: hostVC)
-            preload(unitID: adUnit)
+            !(admin?.interestitialKeyIos ?? "").isEmpty ||
+            !(unitID ?? "").isEmpty
+        guard featureEnabled && globallyEnabled else {
+            DispatchQueue.main.async { onDismiss?() }
             return
         }
 
-        guard !isLoading else { return }
+        let adUnit = (unitID?.isEmpty == false) ? unitID! : INTERESTITIAL_KEY
+        guard !adUnit.isEmpty, let hostVC = viewController else {
+            DispatchQueue.main.async { onDismiss?() }
+            return
+        }
+
+        // Never drop a navigation callback if another interstitial is already on screen.
+        guard presentingAd == nil else {
+            DispatchQueue.main.async { onDismiss?() }
+            return
+        }
+
+        lastAdUnitID = adUnit
+
+        if let readyAd = interstitialAd {
+            interstitialAd = nil
+            presentAd(readyAd, from: hostVC, onDismiss: onDismiss)
+            return
+        }
+
+        guard !isLoading else {
+            DispatchQueue.main.async { onDismiss?() }
+            return
+        }
         isLoading = true
         GADInterstitialAd.load(withAdUnitID: adUnit, request: GADRequest()) { [weak self, weak hostVC] ad, error in
-            guard let self = self else { return }
-            self.isLoading = false
-            guard let ad = ad, error == nil, let presenter = hostVC, presenter.viewIfLoaded?.window != nil else {
-                return
+            DispatchQueue.main.async {
+                guard let self = self else {
+                    onDismiss?()
+                    return
+                }
+                self.isLoading = false
+                guard let ad = ad, error == nil, let presenter = hostVC, presenter.viewIfLoaded?.window != nil else {
+                    onDismiss?()
+                    return
+                }
+                self.presentAd(ad, from: presenter, onDismiss: onDismiss)
             }
-            ad.fullScreenContentDelegate = self
-            ad.present(fromRootViewController: presenter)
-            self.preload(unitID: adUnit)
+        }
+    }
+
+    private func presentAd(_ ad: GADInterstitialAd, from hostVC: UIViewController, onDismiss: (() -> Void)?) {
+        guard hostVC.viewIfLoaded?.window != nil, hostVC.presentedViewController == nil else {
+            print("Interstitial skipped: host cannot present right now")
+            DispatchQueue.main.async { onDismiss?() }
+            return
+        }
+        do {
+            try ad.canPresent(fromRootViewController: hostVC)
+        } catch {
+            print("Interstitial cannot present: \(error.localizedDescription)")
+            DispatchQueue.main.async { onDismiss?() }
+            return
+        }
+        presentingAd = ad
+        dismissCompletion = onDismiss
+        ad.fullScreenContentDelegate = self
+        ad.present(fromRootViewController: hostVC)
+    }
+
+    private func finishPresentationAndContinue() {
+        let cb = dismissCompletion
+        let unitToPreload = lastAdUnitID
+        dismissCompletion = nil
+        presentingAd = nil
+        DispatchQueue.main.async {
+            cb?()
+            self.preload(unitID: unitToPreload)
         }
     }
 
     func adDidDismissFullScreenContent(_ ad: GADFullScreenPresentingAd) {
-        interstitialAd = nil
-        preload()
+        print("Interstitial dismissed -> running completion")
+        finishPresentationAndContinue()
     }
 
     func ad(_ ad: GADFullScreenPresentingAd, didFailToPresentFullScreenContentWithError error: Error) {
-        interstitialAd = nil
         print("Interstitial failed to present: \(error.localizedDescription)")
+        finishPresentationAndContinue()
     }
 }
 
@@ -93,34 +147,33 @@ class AdminViewModel {
     var ratingModel: RatingModel?
 
     public func getAdminData(onSuccess success: @escaping (Bool) -> Void, onFailure failure: @escaping (String) -> Void) {
-        
-        let parameter: [String: Any] = ["lang_type":DEFAULT_LANGUAGE_CODE]
+        var parameter: [String: Any] = ["lang_type": DEFAULT_LANGUAGE_CODE]
+        if let uid = UserDefaultModule.shared.getUserData()?.user_id, !uid.isEmpty {
+            parameter["user_id"] = uid
+        }
     
         CallParsingFunction().postDataCall(subURl: ADMIN_DATAS_URL, params: parameter, onSuccess: { (response) in
             print("12>>\(response)")
             let rootClass = AdminDataModel.init(fromJson: response)
             self.adminModel = rootClass
-            if rootClass.status {
-                BUYNOW_MODEL_FLAG = ((self.adminModel?.result.buynow ?? "") == "disable") ? false : true
-                PROMOTION_FLAG = ((self.adminModel?.result.promotion ?? "") == "disable") ? false : true
-                EXCHANGE_MODEL_FLAG = ((self.adminModel?.result.exchange ?? "") == "disable") ? false : true
-                PAID_BANNER_FLAG = ((self.adminModel?.result.paidBanner ?? "") == "disable") ? false : true
-                EXCHANGE_MODEL_FLAG = ((self.adminModel?.result.exchange ?? "") == "disable") ? false : true
-//                chatURL = (self.adminModel?.result.socketUrl ?? "")
-                let result = self.adminModel?.result
-                let bannerUnit = (result?.admobBannerId.isEmpty == false) ? (result?.admobBannerId ?? "") : (result?.googleAdsIos ?? "")
-                let interstitialUnit = (result?.googleInterstitialAds.isEmpty == false) ? (result?.googleInterstitialAds ?? "") : (result?.interestitialKeyIos ?? "")
+            if rootClass.status == true, let result = self.adminModel?.result {
+                BUYNOW_MODEL_FLAG = (result.buynow ?? "").lowercased() == "enable"
+                PROMOTION_FLAG = (result.promotion ?? "").lowercased() == "enable"
+                EXCHANGE_MODEL_FLAG = (result.exchange ?? "").lowercased() == "enable"
+                PAID_BANNER_FLAG = (result.paidBanner ?? "").lowercased() == "enable"
+                let bannerUnit = !result.admobBannerId.isEmpty ? result.admobBannerId : (result.googleAdsIos ?? "")
+                let interstitialUnit = !result.googleInterstitialAds.isEmpty ? result.googleInterstitialAds : (result.interestitialKeyIos ?? "")
                 BANNNER_ID = bannerUnit
                 INTERESTITIAL_KEY = interstitialUnit
                 InterstitialAdManager.shared.preload(unitID: interstitialUnit)
-                MAPBOXACCESSTOKEN = (result?.mapboxToken ?? "")
-                APP_RTC_URL = (result?.apprtcUrl ?? "")
-                if let customLocUrl = result?.customLocationApiUrl, !customLocUrl.isEmpty {
-                    CUSTOM_LOCATION_API_URL = customLocUrl
+                MAPBOXACCESSTOKEN = (result.mapboxToken ?? "")
+                APP_RTC_URL = (result.apprtcUrl ?? "")
+                if !result.customLocationApiUrl.isEmpty {
+                    CUSTOM_LOCATION_API_URL = result.customLocationApiUrl
                 }
                 // Only hydrate Google Maps keys when Option 2 (or non-1) is enabled
-                if (result?.locationApiType ?? 1) != 1 {
-                    let adminMapKey = result?.googlemapKey ?? ""
+                if result.locationApiType != 1 {
+                    let adminMapKey = result.googlemapKey ?? ""
                     if adminMapKey.hasPrefix("AIza") {
                         GOOGLE_API_KEY = adminMapKey
                         GOOGLE_MAP_API_KEY = adminMapKey
@@ -132,17 +185,14 @@ class AdminViewModel {
                     GOOGLE_MAP_API_KEY = ""
                     GOOGLE_MANUAL_API_KEY = ""
                 }
-            }
-            if rootClass.status {
-                if rootClass.result.siteMaintenance == "enable" {
+                if result.siteMaintenance == "enable" {
+                    self.delegate.window?.rootViewController?.dismiss(animated: false, completion: nil)
                     self.delegate.initVC(initialView: SiteMaintananceViewController())
+                } else {
+                    success(true)
                 }
-                else {
-                    success(self.adminModel?.status ?? false)
-                }
-            }
-            else{
-                success(self.adminModel?.status ?? false)
+            } else {
+                success(false)
             }
             
         }) { (error) in

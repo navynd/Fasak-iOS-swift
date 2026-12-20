@@ -317,7 +317,7 @@ class ChatViewController: UIViewController {
         stackview.spacing = 10
         //stackview.semanticContentAttribute = .forceLeftToRight
         
-        self.navigationItem.leftBarButtonItem = UIBarButtonItem(customView: stackview)
+        self.navigationItem.leftBarButtonItem = UIBarButtonItem(customView: stackview).withoutLiquidGlass()
     }
     func rightBarButtonItem() {
         // More Button
@@ -353,11 +353,11 @@ class ChatViewController: UIViewController {
         
         rbutton3.addTarget(self, action: #selector(self.rightBarButtonTabbed), for: .touchUpInside)
         if ((ADMIN_VIEW_MODEL.profileModel?.result.mobileNo ?? "") != "") && (ADMIN_VIEW_MODEL.profileModel?.result.showMobileNo ?? false) {
-            self.navigationItem.rightBarButtonItems = [UIBarButtonItem(customView: rbutton), UIBarButtonItem(customView: rbutton3)]
+            self.navigationItem.rightBarButtonItems = [UIBarButtonItem(customView: rbutton).withoutLiquidGlass(), UIBarButtonItem(customView: rbutton3).withoutLiquidGlass()]
             
         }
         else {
-            self.navigationItem.rightBarButtonItems = [UIBarButtonItem(customView: rbutton)]
+            self.navigationItem.rightBarButtonItems = [UIBarButtonItem(customView: rbutton).withoutLiquidGlass()]
         }
         
     }
@@ -611,6 +611,21 @@ class ChatViewController: UIViewController {
                 }
                 self.chatModelArray = self.viewModel.chatModel?.chats ?? [ChildChatModel]()
                 self.isFound = false
+                // Sync header item title & thumbnail from latest "about" message if not passed on entry
+                if let latestAbout = self.chatModelArray.last(where: { ($0.type ?? "").lowercased() == "about" }) {
+                    if self.item_name.isEmpty, let title = latestAbout.itemTitle, !title.isEmpty {
+                        self.item_name = title
+                    }
+                    if self.item_Img.isEmpty, let img = latestAbout.itemImage, !img.isEmpty {
+                        self.item_Img = img
+                    }
+                }
+                if self.item_name.isEmpty, let title = self.itemDetails?.itemTitle, !title.isEmpty {
+                    self.item_name = title
+                }
+                if self.item_Img.isEmpty, let img = self.itemDetails?.photos.first?.itemImage, !img.isEmpty {
+                    self.item_Img = img
+                }
             }
                 
             self.userstatus = self.viewModel.chatModel?.userstatus ?? ""
@@ -942,7 +957,7 @@ extension ChatViewController: UITableViewDelegate, UITableViewDataSource {
                     if let itemModel = self.viewModel.itemModel?.result.items.first {
                         if itemModel.itemApprove ?? "0" == "0" {
                             Utility.shared.stopAnimation(viewController: self)
-                            let alert = UIAlertController(title: nil, message: getLanguage["Product waiting for admin approval"] ?? "", preferredStyle: .alert)
+                            let alert = UIAlertController(title: nil, message: getLanguage["successfully_postedadmin"] ?? "Listing posted. Waiting for approval.", preferredStyle: .alert)
                             alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "", style: .cancel, handler: nil))
                             self.present(alert, animated: true, completion: nil)
                         }
@@ -1196,7 +1211,16 @@ extension ChatViewController: UICollectionViewDelegate, UICollectionViewDataSour
     }
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         if collectionView == self.collectionView {
-            self.sendChat(message: getLanguage[(ADMIN_VIEW_MODEL.adminModel?.result.chatTemplate[indexPath.row].name ?? "")] ?? (ADMIN_VIEW_MODEL.adminModel?.result.chatTemplate[indexPath.row].name ?? ""), current_latitude: "", current_longitude: "", image_url: "", source_id: self.isFromItemDetails ? "\(self.itemDetails?.id ?? 0)" : "", type: "normal", viewUrl: "", message_content: "1")
+            let templateKey = ADMIN_VIEW_MODEL.adminModel?.result.chatTemplate[indexPath.row].name ?? ""
+            let templateText = getLanguage[templateKey] ?? templateKey
+            let activeProductID = self.isFromItemDetails ? "\(self.itemDetails?.id ?? 0)" : ""
+            if let warningMessage = self.restrictedKeywordWarning(for: templateText) {
+                self.presentSafetyKeywordAlert(warningMessage: warningMessage) { [weak self] in
+                    self?.sendChat(message: templateText, current_latitude: "", current_longitude: "", image_url: "", source_id: activeProductID, type: "normal", viewUrl: "", message_content: "1")
+                }
+            } else {
+                self.sendChat(message: templateText, current_latitude: "", current_longitude: "", image_url: "", source_id: activeProductID, type: "normal", viewUrl: "", message_content: "1")
+            }
         }
         else {
             /*
@@ -1334,7 +1358,8 @@ extension ChatViewController: SocketDelegate {
                 let messageVal = MessageModel(chatTime: (dict["message","chatTime"].intValue), imageName: (dict["message","userImage"].stringValue), message: (dict["message","message"].stringValue), userImage: (dict["message","userImage"].stringValue), userName: (dict["message","userName"].stringValue), uploadImage: (dict["message","view_url"].string ?? dict["message","item_image"].stringValue), latitude:(dict["message","lat"].stringValue), longitude: (dict["message","lon"].stringValue), uploadAudio:(dict["message","view_url"].string ?? dict["message","item_image"].stringValue), image_url: (dict["message","view_url"].string ?? dict["message","item_image"].stringValue))
                 
                 
-                let chatModel = ChildChatModel(type: (dict["message","type"].stringValue), receiver: (UserDefaultModule.shared.getUserData()?.userName ?? ""), sender: (ADMIN_VIEW_MODEL.profileModel?.result.userName ?? "") , message: messageVal, sourceID: (dict["message","offerId"].string ?? dict["message","offer_id"].stringValue), itemImage: (dict["message","view_url"].string ?? dict["message","item_image"].stringValue), itemTitle: (dict["message","view_url"].string ?? dict["message","item_image"].stringValue), audioDuration: (dict["message","audio_duration"].stringValue))
+                let socketItemTitle = !dict["message","item_title"].stringValue.isEmpty ? dict["message","item_title"].stringValue : dict["message","message"].stringValue
+                let chatModel = ChildChatModel(type: (dict["message","type"].stringValue), receiver: (UserDefaultModule.shared.getUserData()?.userName ?? ""), sender: (ADMIN_VIEW_MODEL.profileModel?.result.userName ?? "") , message: messageVal, sourceID: (dict["message","source_id"].string ?? dict["message","offerId"].string ?? dict["message","offer_id"].stringValue), itemImage: (dict["message","view_url"].string ?? dict["message","item_image"].stringValue), itemTitle: socketItemTitle, audioDuration: (dict["message","audio_duration"].stringValue))
                 self.chatModelArray.append(chatModel)
                 self.tableView.reloadData()
                 DispatchQueue.main.async {

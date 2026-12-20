@@ -237,7 +237,7 @@ extension MyExchangeViewController: ExchangeDetailsDelgate {
             selectedIndex = 3
         }
         DispatchQueue.main.async {
-            self.exchangePager?.reloadData()
+            self.exchangePager?.reloadTab(at: selectedIndex)
             self.exchangePager?.segmentedPager.segmentedControl.select(index: selectedIndex, animated: false)
         }
     }

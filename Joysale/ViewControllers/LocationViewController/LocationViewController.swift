@@ -546,7 +546,7 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
     private func handleLocationSearchInput(_ query: String) {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         customSearchWorkItem?.cancel()
-        guard trimmed.count >= 2 else {
+        guard trimmed.count >= 3 else {
             self.dropDown.hide()
             return
         }
@@ -570,8 +570,8 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
                             self.dropDown.hide()
                         }
                     }
-                } else if GOOGLE_PLACES_SDK_INITIALIZED && trimmed.count > 12 {
-                    // Option 2 fallback to Google Places ONLY when >12 chars and own API returned no strong match
+                } else if GOOGLE_PLACES_SDK_INITIALIZED {
+                    // Option 2 fallback to Google Places for any >=3-char query when own API returned no strong match
                     self.fetcher?.sourceTextHasChanged(trimmed)
                 } else if !items.isEmpty {
                     self.showCustomSuggestions(items)

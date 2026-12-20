@@ -36,7 +36,6 @@
                             <rect key="frame" x="0.0" y="768" width="414" height="50"/>
                             <color key="backgroundColor" white="0.0" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
                             <constraints>
-                                <constraint firstAttribute="width" constant="414" id="VgA-1P-ClI"/>
                                 <constraint firstAttribute="height" constant="50" id="gsW-6k-214"/>
                             </constraints>
                         </view>

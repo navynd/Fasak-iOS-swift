@@ -70,11 +70,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         UserDefaults.standard.set(APP_RTC_URL, forKey: "web_rtc_web")
-        window = UIWindow(frame: UIScreen.main.bounds)
-        
-        // Set window dimensions similar to Objective-C
-        windowWidth = Float(window?.frame.width ?? UIScreen.main.bounds.width)
-        windowHeight = Float(window?.frame.height ?? UIScreen.main.bounds.height)
+        windowWidth = Float(UIScreen.main.bounds.width)
+        windowHeight = Float(UIScreen.main.bounds.height)
         
         NetStatus.shared.startMonitoring()
         
@@ -94,14 +91,17 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         UserDefaults.standard.set([DEFAULT_LANGUAGE_CODE], forKey: "AppleLanguages")
         self.adminchecking()
         self.registerForPushNotification(application)
-        self.setInitialViewController()
+        if #unavailable(iOS 13.0) {
+            self.window = UIWindow(frame: UIScreen.main.bounds)
+            self.setInitialViewController()
+        }
         
         if #available(iOS 15, *) {
             let appearance = UINavigationBarAppearance()
             appearance.configureWithOpaqueBackground()
             appearance.titleTextAttributes = [
                 .foregroundColor: UIColor.white,
-                .font: UIFont(name: APP_FONT_REGULAR, size: 20)!
+                .font: UIFont(name: APP_FONT_REGULAR, size: 20) ?? UIFont.systemFont(ofSize: 20)
             ]
         
             //navigationController.navigationBar.tintColor = UIColor.red
@@ -110,7 +110,26 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             appearance.shadowImage = UIImage()
             UINavigationBar.appearance().standardAppearance = appearance
             UINavigationBar.appearance().scrollEdgeAppearance = appearance
+            UINavigationBar.appearance().compactAppearance = appearance
+            UINavigationBar.appearance().compactScrollEdgeAppearance = appearance
             UINavigationBar.appearance().barStyle = .black
+
+            let tabAppearance = UITabBarAppearance()
+            tabAppearance.configureWithOpaqueBackground()
+            tabAppearance.backgroundColor = .white
+            tabAppearance.shadowColor = .clear
+            tabAppearance.shadowImage = nil
+            UITabBar.appearance().standardAppearance = tabAppearance
+            UITabBar.appearance().scrollEdgeAppearance = tabAppearance
+            UITabBar.appearance().isTranslucent = false
+
+            let toolbarAppearance = UIToolbarAppearance()
+            toolbarAppearance.configureWithOpaqueBackground()
+            toolbarAppearance.backgroundColor = .systemBackground
+            UIToolbar.appearance().standardAppearance = toolbarAppearance
+            UIToolbar.appearance().compactAppearance = toolbarAppearance
+            UIToolbar.appearance().scrollEdgeAppearance = toolbarAppearance
+            UIToolbar.appearance().compactScrollEdgeAppearance = toolbarAppearance
         }
         else {
             if #available(iOS 13.0, *) {
@@ -118,13 +137,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
                 appearance.configureWithOpaqueBackground()
                 appearance.titleTextAttributes = [
                     .foregroundColor: UIColor.white,
-                    .font: UIFont(name: APP_FONT_REGULAR, size: 20)!
+                    .font: UIFont(name: APP_FONT_REGULAR, size: 20) ?? UIFont.systemFont(ofSize: 20)
                 ]
                 UINavigationBar.appearance().scrollEdgeAppearance = appearance
                 UINavigationBar.appearance().standardAppearance = appearance
                 appearance.backgroundColor = UIColor(named: "AppThemeColor")
-            } else {
-                // Fallback on earlier versions
             }
         }
         // Navigation title color
@@ -134,6 +151,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             didFinishLaunchingWithOptions: launchOptions
         )
         return true
+    }
+
+    // MARK: - UISceneSession Lifecycle
+    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let config = UISceneConfiguration(name: "Default Configuration", sessionRole: connectingSceneSession.role)
+        config.delegateClass = SceneDelegate.self
+        return config
     }
     
     func configureGoogleMapsIfAllowed() {
@@ -219,25 +243,45 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         UIApplication.shared.registerForRemoteNotifications()
 
     }
+    private func resolveActiveWindow() -> UIWindow? {
+        if let window = self.window {
+            return window
+        }
+        let windowScene = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first(where: { $0.activationState == .foregroundActive })
+            ?? UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first
+        if let windowScene = windowScene {
+            if let existing = windowScene.windows.first(where: { $0.isKeyWindow }) ?? windowScene.windows.first {
+                self.window = existing
+                return existing
+            }
+            let created = UIWindow(windowScene: windowScene)
+            self.window = created
+            return created
+        }
+        return nil
+    }
+
     func initVC(initialView: UIViewController) {
         UserDefaultModule.shared.setFilterData(FILTER_DATA)
         self.getCurrentLocation()
-        if let tabBarController = self.window!.rootViewController as? UITabBarController {
+        guard let activeWindow = resolveActiveWindow() else { return }
+        if let tabBarController = activeWindow.rootViewController as? UITabBarController {
             tabBarController.selectedIndex = 0
         }
         self.navigationController = AppNavigationController(rootViewController: initialView)
-        window!.rootViewController = navigationController
-        window!.makeKeyAndVisible()
+        activeWindow.rootViewController = navigationController
+        activeWindow.makeKeyAndVisible()
     }
     func setInitialViewController(initialView: UIViewController)
     {
         let vc = initialView
-        let window = UIWindow()
-        self.window = window
+        guard let activeWindow = resolveActiveWindow() else { return }
         vc.modalPresentationStyle = .overFullScreen
         self.navigationController = AppNavigationController(rootViewController: initialView)
-        self.window?.rootViewController = self.navigationController
-        self.window?.makeKeyAndVisible()
+        activeWindow.rootViewController = self.navigationController
+        activeWindow.makeKeyAndVisible()
     }
     func getCurrentLocation() {
         locationManager.requestWhenInUseAuthorization()
@@ -303,35 +347,135 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             }
         }
     }
-    // This method handles opening universal link URLs (e.g., "https://example.com/stripe_ios_callback")
-    func application(_ application: UIApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void) -> Bool  {
-        if userActivity.activityType == NSUserActivityTypeBrowsingWeb {
-            if let url = userActivity.webpageURL {
-                let stripeHandled = StripeAPI.handleURLCallback(with: url)
-                if (stripeHandled) {
-                    return true
-                } else {
-                    // This was not a Stripe url – handle the URL normally as you would
-                }
+    // This method handles opening universal link URLs (e.g., "https://example.com/stripe_ios_callback", "https://fasak.page.link/...")
+    func handleSceneContinueUserActivity(_ userActivity: NSUserActivity) -> Bool {
+        if userActivity.activityType == NSUserActivityTypeBrowsingWeb, let url = userActivity.webpageURL {
+            if StripeAPI.handleURLCallback(with: url) {
+                return true
+            }
+            if handleDeepLinkURL(url) {
+                return true
             }
         }
         return false
     }
-    func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey : Any] = [:]) -> Bool {
-        
-        let stripeHandled = StripeAPI.handleURLCallback(with: url)
-        if (stripeHandled) {
-            return true
-        } else {
-            // This was not a Stripe url – handle the URL normally as you would
-        }
-        if ApplicationDelegate.shared.application(app,open: url,sourceApplication: options[UIApplication.OpenURLOptionsKey.sourceApplication] as? String,annotation: options[UIApplication.OpenURLOptionsKey.annotation]) {
+
+    func handleSceneOpenURL(_ url: URL, sourceApplication: String? = nil, annotation: Any? = nil) -> Bool {
+        if StripeAPI.handleURLCallback(with: url) {
             return true
         }
-        else if GIDSignIn.sharedInstance.handle(url) {
+        if ApplicationDelegate.shared.application(UIApplication.shared, open: url, sourceApplication: sourceApplication, annotation: annotation) {
+            return true
+        }
+        if GIDSignIn.sharedInstance.handle(url) {
+            return true
+        }
+        if handleDeepLinkURL(url) {
             return true
         }
         return false
+    }
+
+    @discardableResult
+    func handleDeepLinkURL(_ url: URL) -> Bool {
+        let host = (url.host ?? "").lowercased()
+        let scheme = (url.scheme ?? "").lowercased()
+        guard host.contains("fasak.page.link") || host.contains("fasak.com") || scheme == "fasak.com" else {
+            return false
+        }
+        if let itemId = extractItemId(from: url), !itemId.isEmpty {
+            openItemDetailsFromDeepLink(itemId: itemId)
+            return true
+        }
+        if host.contains("fasak.page.link") {
+            // Resolve Firebase Dynamic Link redirect URL natively without deprecated DynamicLinks SDK
+            var request = URLRequest(url: url)
+            request.httpMethod = "HEAD"
+            URLSession.shared.dataTask(with: request) { [weak self] _, response, _ in
+                guard let self = self, let finalURL = response?.url,
+                      let itemId = self.extractItemId(from: finalURL), !itemId.isEmpty else {
+                    return
+                }
+                DispatchQueue.main.async {
+                    self.openItemDetailsFromDeepLink(itemId: itemId)
+                }
+            }.resume()
+            return true
+        }
+        return false
+    }
+
+    private func extractItemId(from url: URL) -> String? {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        if let itemId = components.queryItems?.first(where: { $0.name == "item_id" })?.value, !itemId.isEmpty {
+            return itemId
+        }
+        if let nestedLink = components.queryItems?.first(where: { $0.name == "link" })?.value,
+           let nestedURL = URL(string: nestedLink),
+           let nestedComponents = URLComponents(url: nestedURL, resolvingAgainstBaseURL: false),
+           let itemId = nestedComponents.queryItems?.first(where: { $0.name == "item_id" })?.value, !itemId.isEmpty {
+            return itemId
+        }
+        return nil
+    }
+
+    func openItemDetailsFromDeepLink(itemId: String) {
+        let homeVM = HomeViewModel()
+        let userId = UserDefaultModule.shared.getUserData()?.user_id ?? ""
+        homeVM.getItems(
+            type: "search",
+            price: "",
+            search_key: "",
+            category_id: "",
+            subcategory_id: "",
+            user_id: userId,
+            item_id: itemId,
+            seller_id: "",
+            sorting_id: "1",
+            offset: "0",
+            limit: "1",
+            posted_within: "",
+            distance: "",
+            distance_type: "",
+            lang_type: DEFAULT_LANGUAGE_CODE,
+            filters: "",
+            product_condition: "",
+            child_category_id: "",
+            lon: "",
+            lat: "",
+            search_type: "",
+            onSuccess: { [weak self] success in
+                guard let self = self,
+                      success,
+                      let item = homeVM.getItemModel?.result?.items.first else { return }
+                DispatchQueue.main.async {
+                    guard let activeWindow = self.resolveActiveWindow() else { return }
+                    let detailVC = ItemDetailsViewController()
+                    detailVC.itemDetails = item
+                    if let nav = activeWindow.rootViewController as? UINavigationController {
+                        nav.pushViewController(detailVC, animated: true)
+                    } else {
+                        let tabbar = TabbarController()
+                        self.navigationController = AppNavigationController(rootViewController: tabbar)
+                        activeWindow.rootViewController = self.navigationController
+                        activeWindow.makeKeyAndVisible()
+                        self.navigationController.pushViewController(detailVC, animated: true)
+                    }
+                }
+            },
+            onFailure: { _ in }
+        )
+    }
+
+    func application(_ application: UIApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void) -> Bool  {
+        return handleSceneContinueUserActivity(userActivity)
+    }
+    func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey : Any] = [:]) -> Bool {
+        return handleSceneOpenURL(
+            url,
+            sourceApplication: options[UIApplication.OpenURLOptionsKey.sourceApplication] as? String,
+            annotation: options[UIApplication.OpenURLOptionsKey.annotation]
+        )
     }
     func applicationDidEnterBackground(_ application: UIApplication) {
         
@@ -406,45 +550,101 @@ extension AppDelegate: UNUserNotificationCenterDelegate,MessagingDelegate {
         let FirebaseAuth = Auth.auth()
         if (FirebaseAuth.canHandleNotification(userInfo)){
             print(userInfo)
+            completionHandler(.noData)
+            return
         }
         print("UserInfo \(userInfo)")
         let notificationData = JSON(userInfo)
         print(" NOTIFICATION \(notificationData)")
+        completionHandler(.newData)
     }
+
+    private func notificationType(from jsonDict: JSON) -> String {
+        let candidates = [
+            jsonDict["gcm.notification.type"].stringValue,
+            jsonDict["type"].stringValue,
+            jsonDict["data"]["type"].stringValue
+        ]
+        for candidate in candidates {
+            let clean = candidate.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if !clean.isEmpty { return clean }
+        }
+        return ""
+    }
+
+    private func notificationSenderTitle(from jsonDict: JSON) -> String {
+        let alertNode = jsonDict["aps", "alert"]
+        if let alertStr = alertNode.string, !alertStr.isEmpty {
+            return alertStr.components(separatedBy: " : ").first ?? alertStr
+        }
+        if let title = alertNode["title"].string, !title.isEmpty {
+            return title
+        }
+        if let fullName = jsonDict["full_name"].string, !fullName.isEmpty {
+            return fullName
+        }
+        return jsonDict["username"].stringValue
+    }
+
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         let jsonDict = JSON(response.notification.request.content.userInfo)
         print("Print jsonDict \(jsonDict)")
-        let type = jsonDict["gcm.notification.type"].stringValue.lowercased()
-        let chatTypes: Set<String> = ["normal", "message", "chat"]
+        let dataDict = jsonDict["data"].exists() ? jsonDict["data"] : jsonDict
+        let type = notificationType(from: jsonDict)
+        let activeWindow = resolveActiveWindow()
+        let chatTypes: Set<String> = ["normal", "message", "chat", "offerchat", "like"]
+        let itemTypes: Set<String> = ["block", "expire", "approve", "promotion", "comment"]
+
         if chatTypes.contains(type) {
             let pageObj = TabbarController()
             pageObj.selectedIndex = 3
             pageObj.isFromNotification = true
-            navigationController = UINavigationController(rootViewController: pageObj)
-            window?.rootViewController = navigationController
-            window?.makeKeyAndVisible()
+            navigationController = AppNavigationController(rootViewController: pageObj)
+            activeWindow?.rootViewController = navigationController
+            activeWindow?.makeKeyAndVisible()
 
-            let senderID = jsonDict["sender_id"].stringValue.isEmpty ? jsonDict["user_id"].stringValue : jsonDict["sender_id"].stringValue
-            let chatID = jsonDict["chat_id"].stringValue
+            let senderID = !dataDict["sender_id"].stringValue.isEmpty ? dataDict["sender_id"].stringValue :
+                (!dataDict["userid"].stringValue.isEmpty ? dataDict["userid"].stringValue : dataDict["user_id"].stringValue)
+            let chatID = dataDict["chat_id"].stringValue
             if !senderID.isEmpty || !chatID.isEmpty {
                 let chatVC = ChatViewController()
                 chatVC.receiverId = senderID
                 chatVC.chatId = chatID
+                chatVC.item_name = dataDict["item_name"].stringValue
+                chatVC.item_Img = dataDict["item_image"].stringValue
                 navigationController.pushViewController(chatVC, animated: true)
             }
         } else if type == "exchange" {
             let tabbar = TabbarController()
-            navigationController = UINavigationController(rootViewController: tabbar)
-            window?.rootViewController = navigationController
-            window?.makeKeyAndVisible()
+            navigationController = AppNavigationController(rootViewController: tabbar)
+            activeWindow?.rootViewController = navigationController
+            activeWindow?.makeKeyAndVisible()
             let exchangeVC = ExchangeListViewController()
+            let redirectKey = dataDict["redirect_key"].stringValue.lowercased()
+            if redirectKey == "accept" {
+                exchangeVC.selectedIndex = 1
+            } else if redirectKey == "cancel" || redirectKey == "decline" {
+                exchangeVC.selectedIndex = 3
+            } else {
+                exchangeVC.selectedIndex = 0
+            }
             navigationController.pushViewController(exchangeVC, animated: true)
+        } else if itemTypes.contains(type), !dataDict["item_id"].stringValue.isEmpty {
+            openItemDetailsFromDeepLink(itemId: dataDict["item_id"].stringValue)
+        } else if type == "follow", !dataDict["userid"].stringValue.isEmpty {
+            let tabbar = TabbarController()
+            navigationController = AppNavigationController(rootViewController: tabbar)
+            activeWindow?.rootViewController = navigationController
+            activeWindow?.makeKeyAndVisible()
+            let profileVC = ViewProfileViewController()
+            profileVC.userId = dataDict["userid"].stringValue
+            navigationController.pushViewController(profileVC, animated: true)
         } else {
             let pageObj = NotificationViewController()
             pageObj.isFromNotification = true
-            navigationController = UINavigationController(rootViewController: pageObj)
-            window?.rootViewController = navigationController
-            window?.makeKeyAndVisible()
+            navigationController = AppNavigationController(rootViewController: pageObj)
+            activeWindow?.rootViewController = navigationController
+            activeWindow?.makeKeyAndVisible()
         }
         completionHandler()
     }
@@ -452,29 +652,24 @@ extension AppDelegate: UNUserNotificationCenterDelegate,MessagingDelegate {
 
         let jsonDict = JSON(notification.request.content.userInfo)
         print(jsonDict)
-        let type = jsonDict["gcm.notification.type"].stringValue
-        print("type_a_0:\(type)")
-        let alertArray = jsonDict["aps","alert"].stringValue.components(separatedBy: " : ")
-        if type == "message" || type == "exchange" || type == "normal" {
-            print("type_a_1:\(type)")
-            if type == "message"{
+        let type = notificationType(from: jsonDict)
+        let senderTitle = notificationSenderTitle(from: jsonDict)
+        let suppressibleTypes: Set<String> = ["message", "exchange", "normal", "chat", "offerchat"]
+
+        if suppressibleTypes.contains(type) {
+            if type == "message" || type == "chat" || type == "offerchat" {
                 NotificationCenter.default.post(name: Notification.Name("updateMsg"), object: nil)
             }
-            if CURRENT_CHAT == alertArray.first ?? ""{
-                print("type_a_2:\(type)")
+            if !CURRENT_CHAT.isEmpty && !senderTitle.isEmpty && CURRENT_CHAT.caseInsensitiveCompare(senderTitle) == .orderedSame {
+                completionHandler([])
+            } else {
+                completionHandler([.banner, .badge, .sound])
             }
-            else {
-                print("type_q_3:\(type)")
-                completionHandler([.alert, .badge, .sound])
-            }
-        }else if type == "callstatus" {
-            print("type_a_4:\(type)")
+        } else if type == "callstatus" {
             NotificationCenter.default.post(name: Notification.Name("ReceiveData"), object: nil)
             completionHandler([.badge])
-        }
-        else {
-            print("type_a_5:\(type)")
-            completionHandler([.alert, .badge, .sound])
+        } else {
+            completionHandler([.banner, .badge, .sound])
         }
     }
     func convertToString(_ userinfo: String) -> [String: AnyObject] {
@@ -526,5 +721,68 @@ extension Data {
     var hexString: String {
         let hexString = map { String(format: "%02.2hhx", $0) }.joined()
         return hexString
+    }
+}
+
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        guard let windowScene = scene as? UIWindowScene else { return }
+        let window = UIWindow(windowScene: windowScene)
+        self.window = window
+
+        if let appDelegate = UIApplication.shared.delegate as? AppDelegate {
+            appDelegate.window = window
+            appDelegate.windowWidth = Float(windowScene.coordinateSpace.bounds.width)
+            appDelegate.windowHeight = Float(windowScene.coordinateSpace.bounds.height)
+            appDelegate.setInitialViewController()
+
+            if let urlContext = connectionOptions.urlContexts.first {
+                _ = appDelegate.handleSceneOpenURL(
+                    urlContext.url,
+                    sourceApplication: urlContext.options.sourceApplication,
+                    annotation: urlContext.options.annotation
+                )
+            }
+            if let userActivity = connectionOptions.userActivities.first {
+                _ = appDelegate.handleSceneContinueUserActivity(userActivity)
+            }
+        } else {
+            window.makeKeyAndVisible()
+        }
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        guard let appDelegate = UIApplication.shared.delegate as? AppDelegate else { return }
+        appDelegate.getCurrentLocation()
+        appDelegate.resetBadge()
+    }
+
+    func sceneWillResignActive(_ scene: UIScene) {
+        if (UserDefaultModule.shared.getUserData()?.user_id ?? "") == "" {
+            UIApplication.shared.applicationIconBadgeNumber = 0
+        }
+    }
+
+    func sceneDidDisconnect(_ scene: UIScene) {
+        if (UserDefaultModule.shared.getUserData()?.user_id ?? "") == "" {
+            UIApplication.shared.applicationIconBadgeNumber = 0
+        }
+    }
+
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        guard let urlContext = URLContexts.first,
+              let appDelegate = UIApplication.shared.delegate as? AppDelegate else { return }
+        _ = appDelegate.handleSceneOpenURL(
+            urlContext.url,
+            sourceApplication: urlContext.options.sourceApplication,
+            annotation: urlContext.options.annotation
+        )
+    }
+
+    func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        guard let appDelegate = UIApplication.shared.delegate as? AppDelegate else { return }
+        _ = appDelegate.handleSceneContinueUserActivity(userActivity)
     }
 }

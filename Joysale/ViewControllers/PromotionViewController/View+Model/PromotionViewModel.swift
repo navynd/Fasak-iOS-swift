@@ -143,7 +143,9 @@ class PromotionViewModel {
     }
 
     public func requestRazorPaymentVerification(paymentSignature: String, orderId: String, paymentId: String, type: String, itemId: String = "", promotionId: String = "", subscriptionId: String = "", onSuccess success: @escaping (Bool, String) -> Void, onFailure failure: @escaping (String) -> Void) {
+        let userId = UserDefaultModule.shared.getUserData()?.user_id ?? ""
         var parameter: [String: Any] = [
+            "user_id": userId,
             "payment_signature": paymentSignature,
             "order_id": orderId,
             "payment_id": paymentId,
@@ -202,7 +204,7 @@ class PromotionViewModel {
 }
 
 /// Shared WKWebView checkout controller for Razorpay Standard Checkout and PayUMoney Form POST.
-final class GatewayCheckoutViewController: UIViewController, WKNavigationDelegate, WKScriptMessageHandler {
+final class GatewayCheckoutViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
 
     enum Gateway {
         case razorpay(key: String, orderId: String, amountPaise: Int, currency: String, description: String)
@@ -290,12 +292,13 @@ final class GatewayCheckoutViewController: UIViewController, WKNavigationDelegat
             style: .plain,
             target: self,
             action: #selector(cancelTapped)
-        )
+        ).withoutLiquidGlass()
 
         let config = WKWebViewConfiguration()
         config.userContentController.add(self, name: "razorpayBridge")
         webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = self
+        webView.uiDelegate = self
         webView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(webView)
 
@@ -364,7 +367,8 @@ final class GatewayCheckoutViewController: UIViewController, WKNavigationDelegat
         let user = UserDefaultModule.shared.getUserData()
         let admin = ADMIN_VIEW_MODEL.adminModel?.result
         let resolvedKey = !key.isEmpty ? key : (admin?.razorpaymentKey ?? "")
-        let contact = admin?.defaultPhonenumber ?? ""
+        let profilePhone = (ADMIN_VIEW_MODEL.profileModel?.result.mobileNo ?? "").filter { $0.isNumber || $0 == "+" }
+        let contact = !profilePhone.isEmpty ? profilePhone : (admin?.defaultPhonenumber ?? "")
         let email = user?.email ?? ""
         let name = user?.fullName ?? APP_NAME
 
@@ -437,7 +441,14 @@ final class GatewayCheckoutViewController: UIViewController, WKNavigationDelegat
     private func loadPayUCheckout(amount: String, productInfo: String, invoiceNo: String, udf1: String) {
         let admin = ADMIN_VIEW_MODEL.adminModel?.result
         let merchantKey = admin?.payuMerchantKey ?? ""
-        let merchantSalt = !(admin?.payuMerchantSalt.isEmpty ?? true) ? (admin?.payuMerchantSalt ?? "") : (admin?.payuMerchantSaltV2 ?? "")
+        let isLive = (admin?.payuMode ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "live" ||
+                     (admin?.payuMode ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "production"
+        let merchantSalt: String
+        if isLive {
+            merchantSalt = !(admin?.payuMerchantSalt.isEmpty ?? true) ? (admin?.payuMerchantSalt ?? "") : (admin?.payuMerchantSaltV2 ?? "")
+        } else {
+            merchantSalt = !(admin?.payuMerchantSaltV2.isEmpty ?? true) ? (admin?.payuMerchantSaltV2 ?? "") : (admin?.payuMerchantSalt ?? "")
+        }
         guard !merchantKey.isEmpty, !merchantSalt.isEmpty else {
             completeError("PayU credentials are not configured")
             return
@@ -445,7 +456,8 @@ final class GatewayCheckoutViewController: UIViewController, WKNavigationDelegat
         let user = UserDefaultModule.shared.getUserData()
         let firstName = (user?.fullName ?? user?.userName ?? "User").replacingOccurrences(of: "|", with: " ")
         let email = (user?.email ?? "user@fasak.com").replacingOccurrences(of: "|", with: "")
-        let phone = (admin?.defaultPhonenumber ?? "9876543210").filter { $0.isNumber || $0 == "+" }
+        let profilePhone = (ADMIN_VIEW_MODEL.profileModel?.result.mobileNo ?? "").filter { $0.isNumber || $0 == "+" }
+        let phone = (!profilePhone.isEmpty ? profilePhone : (admin?.defaultPhonenumber ?? "9876543210")).filter { $0.isNumber || $0 == "+" }
         let surl = !(admin?.iosSurl.isEmpty ?? true) ? (admin?.iosSurl ?? "https://cbjs.payu.in/sdk/success") : "https://cbjs.payu.in/sdk/success"
         let furl = !(admin?.iosFurl.isEmpty ?? true) ? (admin?.iosFurl ?? "https://cbjs.payu.in/sdk/failure") : "https://cbjs.payu.in/sdk/failure"
         let txnid = "fsk_payu_txn\(Int(Date().timeIntervalSince1970 * 1000))"
@@ -457,12 +469,13 @@ final class GatewayCheckoutViewController: UIViewController, WKNavigationDelegat
 
         let cleanProduct = productInfo.replacingOccurrences(of: "|", with: " ")
         let cleanUdf1 = udf1.replacingOccurrences(of: "|", with: " ")
-        let cleanUdf2 = invoiceNo.replacingOccurrences(of: "|", with: "")
-        let hashInput = "\(merchantKey)|\(txnid)|\(amount)|\(cleanProduct)|\(firstName)|\(email)|\(cleanUdf1)|\(cleanUdf2)|||||||||\(merchantSalt)"
+        let cleanUdf2 = (user?.user_id ?? "").replacingOccurrences(of: "|", with: "")
+        let cleanUdf3 = invoiceNo.replacingOccurrences(of: "|", with: "")
+        let cleanUdf4 = (ADMIN_VIEW_MODEL.profileModel?.result.state ?? "").replacingOccurrences(of: "|", with: " ")
+        let cleanUdf5 = ""
+        let hashInput = "\(merchantKey)|\(txnid)|\(amount)|\(cleanProduct)|\(firstName)|\(email)|\(cleanUdf1)|\(cleanUdf2)|\(cleanUdf3)|\(cleanUdf4)|\(cleanUdf5)||||||\(merchantSalt)"
         let hash = sha512Hex(hashInput)
 
-        let isLive = (admin?.payuMode ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "live" ||
-                     (admin?.payuMode ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "production"
         let endpoint = isLive ? "https://secure.payu.in/_payment" : "https://test.payu.in/_payment"
 
         let fields: [(String, String)] = [
@@ -477,6 +490,9 @@ final class GatewayCheckoutViewController: UIViewController, WKNavigationDelegat
             ("furl", furl),
             ("udf1", cleanUdf1),
             ("udf2", cleanUdf2),
+            ("udf3", cleanUdf3),
+            ("udf4", cleanUdf4),
+            ("udf5", cleanUdf5),
             ("hash", hash)
         ]
 
@@ -544,7 +560,32 @@ final class GatewayCheckoutViewController: UIViewController, WKNavigationDelegat
         }
     }
 
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if navigationAction.targetFrame == nil, let url = navigationAction.request.url {
+            webView.load(URLRequest(url: url))
+        }
+        return nil
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if let url = navigationAction.request.url, let scheme = url.scheme?.lowercased(),
+           ["upi", "tez", "phonepe", "paytmmp", "credpay", "bhim"].contains(scheme) {
+            UIApplication.shared.open(url, options: [:], completionHandler: nil)
+            decisionHandler(.cancel)
+            return
+        }
+        decisionHandler(.allow)
+    }
+
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         spinner.stopAnimating()
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        spinner.stopAnimating()
+        let nsError = error as NSError
+        if nsError.code != NSURLErrorCancelled {
+            completeError(error.localizedDescription)
+        }
     }
 }

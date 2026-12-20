@@ -229,8 +229,14 @@ class ItemDetailsViewController: UIViewController {
     func rightNavigationBarButtonItem() {
         let button: UIButton = UIButton(type: UIButton.ButtonType.custom)
         if UserDefaultModule.shared.getUserData()?.user_id ?? "" == itemDetails?.sellerId ?? "" {
-            button.setImage(#imageLiteral(resourceName: "editBtn"), for: UIControl.State.normal)
-            button.tintColor = UIColor(named: "whitecolor")
+            let statusLower = (itemDetails?.itemStatus ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let canEditExpiredSold = (ADMIN_VIEW_MODEL.adminModel?.result.expiredSoldOption ?? "").lowercased() == "enable"
+            if (statusLower == "sold" || statusLower == "expired") && !canEditExpiredSold {
+                button.isHidden = true
+            } else {
+                button.setImage(#imageLiteral(resourceName: "editBtn"), for: UIControl.State.normal)
+                button.tintColor = UIColor(named: "whitecolor")
+            }
         }
         else {
             print(self.getLikeData)
@@ -243,14 +249,18 @@ class ItemDetailsViewController: UIViewController {
         }
         button.tag = 0
         button.imageEdgeInsets = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
-        button.contentEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: -6)
+        button.contentEdgeInsets = .zero
+        button.widthAnchor.constraint(equalToConstant: 34).isActive = true
+        button.heightAnchor.constraint(equalToConstant: 34).isActive = true
         button.addTarget(self, action: #selector(self.rightBarButtonAct(_:)), for: .touchUpInside)
         
         let button1: UIButton = UIButton(type: UIButton.ButtonType.custom)
         button1.setImage(#imageLiteral(resourceName: "share"), for: UIControl.State.normal)
         button1.tag = 1
         button1.imageEdgeInsets = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
-        button1.contentEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: -6)
+        button1.contentEdgeInsets = .zero
+        button1.widthAnchor.constraint(equalToConstant: 34).isActive = true
+        button1.heightAnchor.constraint(equalToConstant: 34).isActive = true
         button1.addTarget(self, action: #selector(self.rightBarButtonAct(_:)), for: .touchUpInside)
         
         let button2: UIButton = UIButton(type: UIButton.ButtonType.custom)
@@ -260,13 +270,15 @@ class ItemDetailsViewController: UIViewController {
         button2.contentEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: -6)
         button2.tag = 2
         button2.addTarget(self, action: #selector(self.rightBarButtonAct(_:)), for: .touchUpInside)
-        let stackview = UIStackView.init(arrangedSubviews: [button,button1/*, button2*/])
-        stackview.distribution = .equalSpacing
-        stackview.axis = .horizontal
-        stackview.alignment = .center
-        stackview.spacing = 15
 
-        self.navigationItem.rightBarButtonItem = UIBarButtonItem(customView: stackview)
+        let shareItem = UIBarButtonItem(customView: button1).withoutLiquidGlass()
+        self.navigationItem.rightBarButtonItem = nil
+        if button.isHidden {
+            self.navigationItem.rightBarButtonItems = [shareItem]
+        } else {
+            let likeOrEditItem = UIBarButtonItem(customView: button).withoutLiquidGlass()
+            self.navigationItem.rightBarButtonItems = [shareItem, likeOrEditItem]
+        }
     }
     func getYoutubeId() {
         if (self.itemDetails?.youtubeLink ?? "") != "" {
@@ -290,23 +302,26 @@ class ItemDetailsViewController: UIViewController {
             if UserDefaultModule.shared.getUserData()?.user_id ?? "" == itemDetails?.sellerId ?? "" {
                 let editInterstitialEnabled = (ADMIN_VIEW_MODEL.adminModel?.result.addProductInterstitialAds ?? "").lowercased() == "enable" ||
                     (ADMIN_VIEW_MODEL.adminModel?.result.industrialAdsEnabled ?? false)
+                let pushEditVC = { [weak self] in
+                    guard let self = self else { return }
+                    let pageObj = AddProductViewController()
+                    pageObj.isEditFlag = true
+                    let productImage = self.itemDetails?.photos.map({$0.itemImage}).joined(separator: ",") ?? ""
+                    let currencyArray = (self.itemDetails?.currencyCode ?? "").components(separatedBy: "-")
+                    var formattedCurrency = (self.itemDetails?.currencyCode ?? "")
+                    if currencyArray.count > 0 {
+                        formattedCurrency = currencyArray.count > 1 ? "\(currencyArray[1])-\(currencyArray[0])" : (self.itemDetails?.currencyCode ?? "")
+                    }
+                    let addEditModel = AddEditViewModel(item_id: "\(self.itemDetails?.id ?? 0)", item_name: self.itemDetails?.itemTitle ?? "", item_des: (self.itemDetails?.itemDescription.html2String ?? ""), price: "\(self.itemDetails?.price ?? "0")", size: self.itemDetails?.size ?? "", category: "\(self.itemDetails?.categoryId ?? 0)", subcategory: self.itemDetails?.subcatId ?? "", chat_to_buy: "0", exchange_to_buy: (self.itemDetails?.exchangeBuy ?? "0") == "0" ? false : true, currency: "\(ADMIN_VIEW_MODEL.productBeforeModel?.result.currency.filter({$0.symbol == formattedCurrency}).first?.symbol ?? "")", lat: "\(self.itemDetails?.latitude ?? 0)", lon: "\(self.itemDetails?.longitude ?? 0)", address: self.itemDetails?.location ?? "", shipping_time: self.itemDetails?.shippingTime ?? "", remove_img: "", product_img: productImage, shipping_detail: "", item_condition: "\(ADMIN_VIEW_MODEL.productBeforeModel?.result.productCondition.filter({$0.name == (self.itemDetails?.itemCondition ?? "")}).first?.id ?? 0)", make_offer: Int(self.itemDetails?.makeOffer ?? "0") ?? 0, instant_buy: self.itemDetails?.instantBuy ?? "0" == "0" ? false : true, paypal_id: "", shipping_cost: self.itemDetails?.shippingCost ?? "", country_id: (self.itemDetails?.countryId ?? ""), giving_away: (self.itemDetails?.price ?? "0") == "0" ? true : false, sold: (self.itemDetails?.itemStatus ?? "") == "sold" ? true : false, filters: self.changeFilterDict(), youtube_link: self.itemDetails?.youtubeLink ?? "", child_category: "\(self.itemDetails?.childCategoryId ?? "0")")
+                    ADD_EDIT_ITEM_MODEL = addEditModel
+                    self.navigationController?.pushViewController(pageObj, animated: true)
+                }
                 InterstitialAdManager.shared.presentIfEnabled(
                     from: self,
                     unitID: ADMIN_VIEW_MODEL.adminModel?.result.addProductInterstitialAdsKey,
-                    featureEnabled: editInterstitialEnabled
+                    featureEnabled: editInterstitialEnabled,
+                    onDismiss: pushEditVC
                 )
-                let pageObj = AddProductViewController()
-                pageObj.isEditFlag = true
-                let productImage = itemDetails?.photos.map({$0.itemImage}).joined(separator: ",") ?? ""
-                let currencyArray = (itemDetails?.currencyCode ?? "").components(separatedBy: "-")
-                 var formattedCurrency = (itemDetails?.currencyCode ?? "")
-                 if currencyArray.count > 0 {
-                    formattedCurrency = currencyArray.count > 1 ? "\(currencyArray[1])-\(currencyArray[0])" : (itemDetails?.currencyCode ?? "")
-                }
-
-                let addEditModel = AddEditViewModel(item_id: "\(itemDetails?.id ?? 0)", item_name: itemDetails?.itemTitle ?? "", item_des: (itemDetails?.itemDescription.html2String ?? ""), price: "\(itemDetails?.price ?? "0")", size: itemDetails?.size ?? "", category: "\(itemDetails?.categoryId ?? 0)", subcategory: itemDetails?.subcatId ?? "", chat_to_buy: "0", exchange_to_buy: (itemDetails?.exchangeBuy ?? "0") == "0" ? false : true, currency: "\(ADMIN_VIEW_MODEL.productBeforeModel?.result.currency.filter({$0.symbol == formattedCurrency}).first?.symbol ?? "")", lat: "\(itemDetails?.latitude ?? 0)", lon: "\(itemDetails?.longitude ?? 0)", address: itemDetails?.location ?? "", shipping_time: itemDetails?.shippingTime ?? "", remove_img: "", product_img: productImage, shipping_detail: "", item_condition: "\(ADMIN_VIEW_MODEL.productBeforeModel?.result.productCondition.filter({$0.name == (itemDetails?.itemCondition ?? "")}).first?.id ?? 0)", make_offer: Int(itemDetails?.makeOffer ?? "0") ?? 0, instant_buy: itemDetails?.instantBuy ?? "0" == "0" ? false : true, paypal_id: "", shipping_cost: itemDetails?.shippingCost ?? "", country_id: (itemDetails?.countryId ?? ""), giving_away: (itemDetails?.price ?? "0") == "0" ? true : false, sold: (itemDetails?.itemStatus ?? "") == "sold" ? true : false, filters: changeFilterDict(), youtube_link: itemDetails?.youtubeLink ?? "", child_category: "\(itemDetails?.childCategoryId ?? "0")")
-                ADD_EDIT_ITEM_MODEL = addEditModel
-                self.navigationController?.pushViewController(pageObj, animated: true)
             }
             else {
                 if UserDefaultModule.shared.getUserData()?.user_id ?? "" != "" {
@@ -778,6 +793,8 @@ class ItemDetailsViewController: UIViewController {
                         pageObj.isFromItemDetails = true
                         pageObj.chatId = (self.viewModel.itemChatModel?.chatId ?? "")
                         pageObj.itemDetails = self.itemDetails
+                        pageObj.item_name = self.itemDetails?.itemTitle ?? ""
+                        pageObj.item_Img = self.itemDetails?.photos.first?.itemImage ?? ""
                         self.navigationController?.pushViewController(pageObj, animated: true)
                     }
                 }) { (failure) in
@@ -1051,15 +1068,18 @@ extension ItemDetailsViewController: UITableViewDelegate, UITableViewDataSource,
         present(alert, animated: true, completion: nil)
     }
     @objc func directionGestureAct() {
-        InterstitialAdManager.shared.presentIfEnabled(from: self)
-        let srcLat = self.delegate.currentLocation?.location?.coordinate.latitude ?? 0
-        let srcLon = self.delegate.currentLocation?.location?.coordinate.longitude ?? 0
-        let dstLat = itemDetails?.latitude ?? 0
-        let dstLon = itemDetails?.longitude ?? 0
-        let urlStr = "https://www.google.com/maps/dir/?api=1&origin=\(srcLat),\(srcLon)&destination=\(dstLat),\(dstLon)&travelmode=driving"
-        if let url = URL(string: urlStr) {
-            UIApplication.shared.open(url, options: [:], completionHandler: nil)
+        let openMaps = { [weak self] in
+            guard let self = self else { return }
+            let srcLat = self.delegate.currentLocation?.location?.coordinate.latitude ?? 0
+            let srcLon = self.delegate.currentLocation?.location?.coordinate.longitude ?? 0
+            let dstLat = self.itemDetails?.latitude ?? 0
+            let dstLon = self.itemDetails?.longitude ?? 0
+            let urlStr = "https://www.google.com/maps/dir/?api=1&origin=\(srcLat),\(srcLon)&destination=\(dstLat),\(dstLon)&travelmode=driving"
+            if let url = URL(string: urlStr) {
+                UIApplication.shared.open(url, options: [:], completionHandler: nil)
+            }
         }
+        InterstitialAdManager.shared.presentIfEnabled(from: self, onDismiss: openMaps)
     }
   
      @objc func callButtonAct(_ sender: UIButton) {
@@ -1122,9 +1142,16 @@ extension ItemDetailsViewController: UITableViewDelegate, UITableViewDataSource,
             
             let alert = UIAlertController(title: getLanguage["alert"] ?? "", message: "", preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "", style: .cancel, handler: nil))
-            let message = "\(self.itemDetails?.itemTitle ?? "") \n \(self.itemDetails?.productUrl ?? "")"
+            let rawProductUrl = self.itemDetails?.productUrl ?? ""
+            let shareUrlString: String = {
+                guard let id = self.itemDetails?.id, !rawProductUrl.isEmpty else { return rawProductUrl }
+                if rawProductUrl.contains("item_id=") { return rawProductUrl }
+                let sep = rawProductUrl.contains("?") ? "&" : "?"
+                return "\(rawProductUrl)\(sep)item_id=\(id)"
+            }()
+            let message = "\(self.itemDetails?.itemTitle ?? "") \n \(shareUrlString)"
 
-            if let url = URL(string: (self.itemDetails?.productUrl ?? "")) {
+            if let url = URL(string: shareUrlString) {
                 
                 if sender.tag == 0 {
                     if let fbURL = URL(string: "fb://"), UIApplication.shared.canOpenURL(fbURL) {

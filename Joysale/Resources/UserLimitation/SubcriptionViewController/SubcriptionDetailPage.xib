@@ -219,13 +219,8 @@
                 <constraint firstItem="6Ty-SE-dNc" firstAttribute="centerX" secondItem="i5M-Pr-FkT" secondAttribute="centerX" id="i4x-lI-hW6"/>
                 <constraint firstItem="uKp-Nx-zsK" firstAttribute="top" secondItem="fnl-2z-Ty3" secondAttribute="top" id="lvL-EI-RIn"/>
                 <constraint firstItem="fPj-2i-OQm" firstAttribute="leading" secondItem="fnl-2z-Ty3" secondAttribute="leading" constant="15" id="mnR-Eb-Ynt"/>
-                <constraint firstItem="pZr-3I-qC4" firstAttribute="top" secondItem="i5M-Pr-FkT" secondAttribute="top" id="tyx-kv-Os7"/>
+                <constraint firstItem="pZr-3I-qC4" firstAttribute="top" secondItem="fnl-2z-Ty3" secondAttribute="top" id="tyx-kv-Os7"/>
             </constraints>
-            <variation key="default">
-                <mask key="subviews">
-                    <exclude reference="uKp-Nx-zsK"/>
-                </mask>
-            </variation>
             <point key="canvasLocation" x="-68" y="64.31784107946028"/>
         </view>
     </objects>

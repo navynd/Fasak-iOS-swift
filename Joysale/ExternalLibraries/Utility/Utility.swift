@@ -225,7 +225,7 @@ extension UINavigationController {
         barButton.tintColor = UIColor(named: fColor)
         vc.navigationItem.leftBarButtonItem = nil
         if title == "" {
-            vc.navigationItem.leftBarButtonItem = UIBarButtonItem(customView: barButton)
+            vc.navigationItem.leftBarButtonItem = UIBarButtonItem(customView: barButton).withoutLiquidGlass()
         }
         else {
             let barButton1 = UIButton(type: UIButton.ButtonType.custom)
@@ -245,7 +245,7 @@ extension UINavigationController {
             let screenWidth = screenSize.width
             barButton1.widthAnchor.constraint(equalToConstant: (screenWidth - 185)).isActive = true
             barButton1.frame = CGRect(x: 0, y: 0, width: 25, height: 25)
-            vc.navigationItem.leftBarButtonItems = [UIBarButtonItem(customView: barButton), UIBarButtonItem(customView: barButton1)]
+            vc.navigationItem.leftBarButtonItems = [UIBarButtonItem(customView: barButton).withoutLiquidGlass(), UIBarButtonItem(customView: barButton1).withoutLiquidGlass()]
         }
         self.clearLineInNavigationBar()
         //        vc.navigationController?.interactivePopGestureRecognizer?.delegate = nil;
@@ -295,11 +295,11 @@ extension UINavigationController {
         // Mentioned Right Or Left Button
         if isLeft {
             barButton.tag = 0
-            vc.navigationItem.leftBarButtonItem = UIBarButtonItem(customView: barButton)
+            vc.navigationItem.leftBarButtonItem = UIBarButtonItem(customView: barButton).withoutLiquidGlass()
         }
         else {
             barButton.tag = 1
-            vc.navigationItem.rightBarButtonItem = UIBarButtonItem(customView: barButton)
+            vc.navigationItem.rightBarButtonItem = UIBarButtonItem(customView: barButton).withoutLiquidGlass()
         }
         self.clearLineInNavigationBar()
     }
@@ -321,6 +321,17 @@ extension UINavigationController {
     }
     override open var childForStatusBarStyle: UIViewController? {
         return self.topViewController
+    }
+}
+extension UIBarButtonItem {
+    /// Suppresses the iOS 26+ Liquid Glass shared capsule/background behind bar button items.
+    @discardableResult
+    func withoutLiquidGlass() -> UIBarButtonItem {
+        if #available(iOS 26.0, *) {
+            self.hidesSharedBackground = true
+            self.sharesBackground = false
+        }
+        return self
     }
 }
 extension Date {

@@ -38,6 +38,9 @@ class ProfileViewController: UIViewController {
     func configUI() {
         self.tableView.register(UINib(nibName: "ProfileTableViewCell", bundle: nil), forCellReuseIdentifier: "ProfileTableViewCell")
         self.tableView.register(UINib(nibName: "ProfileHeaderTableViewCell", bundle: nil), forCellReuseIdentifier: "ProfileHeaderTableViewCell")
+        if #available(iOS 15.0, *) {
+            self.tableView.sectionHeaderTopPadding = 0
+        }
         self.tableView.rowHeight = UITableView.automaticDimension
         self.tableView.estimatedRowHeight = 50
         self.tableView.sectionHeaderHeight = UITableView.automaticDimension
@@ -101,6 +104,7 @@ class ProfileViewController: UIViewController {
                 group.enter()
                 self.viewModel.getProfileData(user_id: (UserDefaultModule.shared.getUserData()?.user_id ?? ""), user_name: "",profile_id: "",type: "", onSuccess: { (success) in
                     print(success)
+                    self.profileData = self.viewModel.profileModel?.result
                     Utility.shared.stopAnimation(viewController: self)
                     self.tableView.reloadData()
                     group.leave()

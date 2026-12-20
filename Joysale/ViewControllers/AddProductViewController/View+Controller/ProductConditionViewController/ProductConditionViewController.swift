@@ -356,7 +356,7 @@ extension ProductConditionViewController: UITableViewDelegate, UITableViewDataSo
                     }
                     else {
                         self.updateFilterData?.multilevel.removeAll(where: {$0.id == values.childId && $0.catType == (categoryFilter?.categoryType ?? "")})
-                        if isMultiple, let filter = self.updateFilterData {
+                        if let filter = self.updateFilterData {
                             self.productDelegate?.updateFilterData(filter)
                         }
                     }
@@ -390,7 +390,7 @@ extension ProductConditionViewController: UITableViewDelegate, UITableViewDataSo
                         }
                         else {
                             self.updateFilterData?.dropdown.removeAll(where: {$0.id == values.parentId && $0.catType == (categoryFilter?.categoryType ?? "")})
-                            if isMultiple, let filter = self.updateFilterData {
+                            if let filter = self.updateFilterData {
                                 self.productDelegate?.updateFilterData(filter)
                             }
                         }

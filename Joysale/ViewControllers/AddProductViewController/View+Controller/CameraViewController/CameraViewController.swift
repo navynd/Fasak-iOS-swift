@@ -220,8 +220,13 @@ class CameraViewController: UIViewController {
             return
         }
     }
+    private var maxAllowedPhotos: Int {
+        let admin = ADMIN_VIEW_MODEL.adminModel?.result
+        let limit = (self.getFreePost != 0) ? (admin?.paidPostLimit ?? 5) : (admin?.freePostLimit ?? 5)
+        return max(1, limit)
+    }
+
     override func viewDidLayoutSubviews() {
-        self.loadSubScriptionData()
         videoPreviewLayer?.frame = self.previewView.bounds
         if let previewLayer = videoPreviewLayer ,(previewLayer.connection?.isVideoOrientationSupported)! {
             previewLayer.connection?.videoOrientation = .portrait
@@ -248,7 +253,7 @@ class CameraViewController: UIViewController {
         capturePhotoOutput.capturePhoto(with: photoSettings, delegate: self)
     }
    
-    func loadSubScriptionData(){
+    func loadSubScriptionData(completion: ((Bool) -> Void)? = nil){
         
         let group = DispatchGroup()
         group.enter()
@@ -271,6 +276,10 @@ class CameraViewController: UIViewController {
             group.leave()
         }
         group.notify(queue: DispatchQueue.main) {
+            if let completion = completion {
+                completion(self.value == "true")
+                return
+            }
             if self.value == "true" {
 
             }
@@ -282,65 +291,66 @@ class CameraViewController: UIViewController {
     }
    
     @IBAction func nextButtonAct(_ sender: UIButton) {
-        self.loadSubScriptionData()
-
-        if self.value == "true" {
-        
-        if self.selectedImageArray.count <= 5 && self.selectedImageArray.count > 0 {
-            let postInterstitialEnabled = (ADMIN_VIEW_MODEL.adminModel?.result.postingNewAdInterstitialAds ?? "").lowercased() == "enable" ||
-                (ADMIN_VIEW_MODEL.adminModel?.result.industrialAdsEnabled ?? false)
-            InterstitialAdManager.shared.presentIfEnabled(
-                from: self,
-                unitID: ADMIN_VIEW_MODEL.adminModel?.result.postingNewAdInterstitialAdsKey,
-                featureEnabled: postInterstitialEnabled
-            )
-            if isTabBar {
-                self.setStatusBarBackgroundColor(color: UIColor(named: "AppThemeColor") ?? .black)
-                let pageObj = AddProductViewController()
-                pageObj.imageArray = self.selectedImageArray
-                self.navigationController?.pushViewController(pageObj, animated: true)
+        self.nextButton.isUserInteractionEnabled = false
+        self.loadSubScriptionData { [weak self] canPost in
+            guard let self = self else { return }
+            self.nextButton.isUserInteractionEnabled = true
+            guard canPost else {
+                let alert = UIAlertController(title: nil, message: getLanguage["please_subscribe"] ?? "", preferredStyle: .alert)
+                let okAction = UIAlertAction(title: getLanguage["ok"] ?? "OK", style: .default) { _ in
+                    let newObj = SubscribePlanPage()
+                    newObj.from_page = "camera"
+                    self.navigationController?.pushViewController(newObj, animated: true)
+                }
+                alert.addAction(okAction)
+                self.present(alert, animated: true, completion: nil)
+                return
             }
-            else {
-                self.addProductVC?.imageArray = self.selectedImageArray
-                self.setStatusBarBackgroundColor(color: UIColor(named: "AppThemeColor") ?? .black)
+            if self.selectedImageArray.count <= self.maxAllowedPhotos && self.selectedImageArray.count > 0 {
+                let postInterstitialEnabled = (ADMIN_VIEW_MODEL.adminModel?.result.postingNewAdInterstitialAds ?? "").lowercased() == "enable" ||
+                    (ADMIN_VIEW_MODEL.adminModel?.result.industrialAdsEnabled ?? false)
+                let proceedToForm = { [weak self] in
+                    guard let self = self else { return }
+                    if self.isTabBar {
+                        self.setStatusBarBackgroundColor(color: UIColor(named: "AppThemeColor") ?? .black)
+                        let pageObj = AddProductViewController()
+                        pageObj.imageArray = self.selectedImageArray
+                        self.navigationController?.pushViewController(pageObj, animated: true)
+                    }
+                    else {
+                        self.addProductVC?.imageArray = self.selectedImageArray
+                        self.setStatusBarBackgroundColor(color: UIColor(named: "AppThemeColor") ?? .black)
 
-                let uploadedArray = self.imageArray.filter({$0.isuploaded == true})
-                for uploadedImage in uploadedArray {
-                    if !self.selectedImageArray.contains(where: {$0.imageUrl == uploadedImage.imageUrl}) {
-                        removedArray.append(uploadedImage)
+                        let uploadedArray = self.imageArray.filter({$0.isuploaded == true})
+                        for uploadedImage in uploadedArray {
+                            if !self.selectedImageArray.contains(where: {$0.imageUrl == uploadedImage.imageUrl}) {
+                                self.removedArray.append(uploadedImage)
+                            }
+                        }
+                        self.addProductVC?.removeArray = self.removedArray
+                        self.navigationController?.popViewController(animated: true)
                     }
                 }
-                self.addProductVC?.removeArray = removedArray
-                self.navigationController?.popViewController(animated: true)
+                InterstitialAdManager.shared.presentIfEnabled(
+                    from: self,
+                    unitID: ADMIN_VIEW_MODEL.adminModel?.result.postingNewAdInterstitialAdsKey,
+                    featureEnabled: postInterstitialEnabled,
+                    onDismiss: proceedToForm
+                )
+            }
+            else {
+                let alert = UIAlertController(
+                    title: nil,
+                    message: getLanguage["only 5 images are allowed to add"] ?? "Only \(self.maxAllowedPhotos) images are allowed to add",
+                    preferredStyle: .alert
+                )
+                if self.selectedImageArray.count == 0 {
+                    alert.message = getLanguage["Please Select images to continue"] ?? ""
+                }
+                alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "", style: .cancel, handler: nil))
+                self.present(alert, animated: true, completion: nil)
             }
         }
-        else {
-            let alert = UIAlertController(title: nil, message: getLanguage["only 5 images are allowed to add"] ?? "", preferredStyle: .alert)
-
-            if self.selectedImageArray.count == 0 {
-                alert.message =  getLanguage["Please Select images to continue"] ?? ""
-            }
-            alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "", style: .cancel, handler: nil))
-            self.present(alert, animated: true, completion: nil)
-        }
-            
-       
-        }
-        else{
-            
-            let alert = UIAlertController(title: nil, message: getLanguage["please_subscribe"] ?? "", preferredStyle:UIAlertController.Style.alert)
-            let okAction = UIAlertAction(title: "OK", style: .default) {
-                UIAlertAction in
-                NSLog("OK Pressed")
-                let newObj = SubscribePlanPage()
-                self.navigationController?.pushViewController(newObj, animated: true)
-            }
-            alert.addAction(okAction)
-            self.present(alert, animated: true, completion: nil)
-            
-        }
-
-        
     }
     
     @IBAction func galleryButtonAct(_ sender: UIButton) {
@@ -603,7 +613,7 @@ extension CameraViewController: AssetsPickerViewControllerDelegate {
 
         let group = DispatchGroup()
         var loadedImages: [UIImage] = []
-        let remainingSlots = max(0, 5 - self.selectedImageArray.count)
+        let remainingSlots = max(0, self.maxAllowedPhotos - self.selectedImageArray.count)
         let targetAssets = Array(assets.prefix(remainingSlots))
 
         for asset in targetAssets {
@@ -621,7 +631,7 @@ extension CameraViewController: AssetsPickerViewControllerDelegate {
         }
         group.notify(queue: .main) { [weak self] in
             guard let self = self else { return }
-            for image in loadedImages where self.selectedImageArray.count < 5 {
+            for image in loadedImages where self.selectedImageArray.count < self.maxAllowedPhotos {
                 let model = AddProductImageModel(isUploaded: false, image: image, imageUrl: "")
                 self.imageArray.append(model)
                 self.selectedImageArray.append(model)
@@ -631,8 +641,8 @@ extension CameraViewController: AssetsPickerViewControllerDelegate {
         }
     }
     func assetsPicker(controller: AssetsPickerViewController, shouldSelect asset: PHAsset, at indexPath: IndexPath) -> Bool {
-        if controller.selectedAssets.count >= 5 {
-            let alert = UIAlertController(title: nil, message: getLanguage["only 5 images are allowed to add"] ?? "", preferredStyle: .alert)
+        if controller.selectedAssets.count >= self.maxAllowedPhotos {
+            let alert = UIAlertController(title: nil, message: getLanguage["only 5 images are allowed to add"] ?? "Only \(self.maxAllowedPhotos) images are allowed", preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "", style: .cancel, handler: nil))
             controller.present(alert, animated: true, completion: nil)
             return false

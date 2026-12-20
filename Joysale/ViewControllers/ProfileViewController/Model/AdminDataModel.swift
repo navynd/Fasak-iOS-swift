@@ -22,10 +22,17 @@ class AdminDataModel {
         let resultJson = json["result"]
         if !resultJson.isEmpty{
             result = AdminResultModel(fromJson: resultJson)
+            status = json["status"].exists() ? json["status"].boolValue : true
         } else if json["status"].exists() {
             result = AdminResultModel(fromJson: json)
+            status = json["status"].boolValue
+        } else if json["site_maintenance_mode"].exists() || json["site_maintenance"].exists() || json["category"].exists() || json["google_ads_mobile"].exists() || json["buynow"].exists() || json["sitepaymentmodes"].exists() {
+            // Flat admin-settings payload without wrapper or status key (matches Android AdminDataResponseDeserializer)
+            result = AdminResultModel(fromJson: json)
+            status = true
+        } else {
+            status = json["status"].boolValue
         }
-        status = json["status"].boolValue
     }
 
 }
@@ -107,14 +114,34 @@ class AdminResultModel{
     var defaultPhonenumber : String = ""
     var ownDataApiOnly : Bool = false
     var googleApiFallback : Bool = false
+    var freePostLimit : Int = 5
+    var paidPostLimit : Int = 5
+    var googleLoginEnabled : Bool = true
+    var facebookLoginEnabled : Bool = true
+    var phoneLoginEnabled : Bool = true
+    var truecallerLoginEnabled : Bool = false
      
     init(fromJson json: JSON!){
         if json.isEmpty{
             return
         }
+        let siteModes = json["sitepaymentmodes"]
+        let socialLogin = json["socialLoginDetails"]
+        func firstNonEmpty(_ keys: [String]) -> String {
+            for k in keys {
+                let v = json[k].stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !v.isEmpty { return v }
+            }
+            return ""
+        }
+        func parseBoolFlag(_ val: JSON) -> Bool {
+            let s = val.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return val.boolValue || s == "true" || s == "1" || s == "enable" || s == "yes" || s == "on"
+        }
+
         adminCurrencyCode = json["admin_currency_code"].stringValue
-        adminPaymentType = json["admin_payment_type"].stringValue
-        banner = json["banner"].stringValue
+        adminPaymentType = firstNonEmpty(["admin_payment_type", "payment_settings"])
+        banner = firstNonEmpty(["banner", "home_banner"])
         bannerData = [BannerDatumModel]()
         let bannerDataArray = json["bannerData"].arrayValue
         for bannerDataJson in bannerDataArray{
@@ -122,7 +149,7 @@ class AdminResultModel{
             bannerData.append(value)
         }
         block = json["block"].stringValue
-        buynow = json["buynow"].stringValue
+        buynow = !json["buynow"].stringValue.isEmpty ? json["buynow"].stringValue : siteModes["buynowPaymentMode"].stringValue
         category = [CategoryModel]()
         let categoryArray = json["category"].arrayValue
         for categoryJson in categoryArray{
@@ -135,21 +162,21 @@ class AdminResultModel{
             let value = ChatTemplateModel(fromJson: chatTemplateJson)
             chatTemplate.append(value)
         }
-        distance = json["distance"].stringValue
-        distanceType = json["distance_type"].stringValue
+        distance = firstNonEmpty(["distance", "searchDistance"])
+        distanceType = firstNonEmpty(["distance_type", "searchType"])
         emailVerification = json["email_verification"].stringValue
-        exchange = json["exchange"].stringValue
-        facebookAppid = json["facebook_appid"].stringValue
-        facebookSecret = json["facebook_secret"].stringValue
-        givingAway = json["giving_away"].stringValue
-        paidBanner = json["paid_banner"].stringValue
+        exchange = !json["exchange"].stringValue.isEmpty ? json["exchange"].stringValue : siteModes["exchangePaymentMode"].stringValue
+        facebookAppid = !json["facebook_appid"].stringValue.isEmpty ? json["facebook_appid"].stringValue : socialLogin["facebook"]["appid"].stringValue
+        facebookSecret = !json["facebook_secret"].stringValue.isEmpty ? json["facebook_secret"].stringValue : socialLogin["facebook"]["secret"].stringValue
+        givingAway = firstNonEmpty(["giving_away", "givingaway"])
+        paidBanner = firstNonEmpty(["paid_banner", "paidbannerstatus"])
         let priceRangeJson = json["price_range"]
         if !priceRangeJson.isEmpty{
             priceRange = PriceRangeModel(fromJson: priceRangeJson)
         }
-        promotion = json["promotion"].stringValue
-        siteMaintenance = json["site_maintenance"].stringValue
-        siteMaintenanceText = json["site_maintenance_text"].stringValue
+        promotion = firstNonEmpty(["promotion", "promotionStatus"])
+        siteMaintenance = firstNonEmpty(["site_maintenance", "site_maintenance_mode"])
+        siteMaintenanceText = firstNonEmpty(["site_maintenance_text", "maintenance_text"])
         stripePublicKey = json["stripePublicKey"].stringValue
         socketUrl = json["socket_url"].stringValue
         googleAds = json["google_ads"].stringValue
@@ -163,21 +190,16 @@ class AdminResultModel{
         // Live AdSense & Interstitial mappings
         adsenseEnable = json["adsenseEnable"].intValue
         if adsenseEnable == 0 && json["google_ads_mobile"].exists() {
-            let mob = json["google_ads_mobile"].stringValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            if mob == "enable" || mob == "1" || mob == "true" || json["google_ads_mobile"].intValue == 1 || json["google_ads_mobile"].boolValue {
+            if parseBoolFlag(json["google_ads_mobile"]) {
                 adsenseEnable = 1
             }
         }
-        admobBannerId = !json["admob_banner_id"].stringValue.isEmpty ? json["admob_banner_id"].stringValue : json["google_ad_client_mobile"].stringValue
+        admobBannerId = firstNonEmpty(["admob_banner_id", "google_ad_client_mobile"])
         if googleAdsIos.isEmpty { googleAdsIos = admobBannerId }
         if googleAds.isEmpty { googleAds = (adsenseEnable == 1) ? "enable" : "disable" }
-        admobNativeStatus = json["admob_native_status"].intValue
+        admobNativeStatus = json["admob_native_status"].exists() ? json["admob_native_status"].intValue : (parseBoolFlag(json["native_ad"]) ? 1 : 0)
         admobNativeIdIos = json["admob_native_id_ios"].stringValue
-        industrialAdsEnabled = json["industrial_ads_enabled"].stringValue.lowercased() == "true" ||
-            json["industrial_ads_enabled"].boolValue ||
-            json["industrialads"].stringValue.lowercased() == "enable" ||
-            json["industrialads"].stringValue == "1" ||
-            json["industrialads"].boolValue
+        industrialAdsEnabled = parseBoolFlag(json["industrial_ads_enabled"]) || parseBoolFlag(json["industrialads"])
         googleInterstitialAds = json["google_interstitial_ads"].stringValue
         if interestitialKeyIos.isEmpty { interestitialKeyIos = googleInterstitialAds }
         addProductInterstitialAds = json["add_product_interstitial_ads"].stringValue
@@ -186,10 +208,8 @@ class AdminResultModel{
         postingNewAdInterstitialAdsKey = json["posting_new_ad_interstitial_ads_key"].stringValue
         
         // Location, Sorting & Filter defaults
-        let ownFlagVal = json["own_data_api_only"]
-        ownDataApiOnly = ownFlagVal.boolValue || ["true", "1", "enable", "yes", "on"].contains(ownFlagVal.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
-        let fallbackFlagVal = json["google_api_fallback"]
-        googleApiFallback = fallbackFlagVal.boolValue || ["true", "1", "enable", "yes", "on"].contains(fallbackFlagVal.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+        ownDataApiOnly = parseBoolFlag(json["own_data_api_only"])
+        googleApiFallback = parseBoolFlag(json["google_api_fallback"])
         let rawLocApiType = json["location_api_type"].exists() ? json["location_api_type"].intValue : 1
         if ownDataApiOnly {
             // Android LocationHandlerUtils: Own-data-only wins when both flags are true
@@ -201,55 +221,78 @@ class AdminResultModel{
         }
         customLocationApiUrl = json["custom_location_api_url"].stringValue
         managedCountries = json["managed_countries"].arrayValue.map { $0.stringValue }
-        whitelistedCountries = json["whitelisted_countries"].arrayValue.map { $0.stringValue }
-        let filterDistVal = !json["admin_filterdistance"].stringValue.isEmpty ? json["admin_filterdistance"].stringValue :
-            (!json["filter_distance_value"].stringValue.isEmpty ? json["filter_distance_value"].stringValue : json["filter_distance"].stringValue)
+        whitelistedCountries = !json["whitelisted_countries"].arrayValue.isEmpty
+            ? json["whitelisted_countries"].arrayValue.map { $0.stringValue }
+            : json["mobile_login_whitelisted_countries"].arrayValue.map { $0.stringValue }
+        let filterDistVal = firstNonEmpty(["admin_filterdistance", "filter_distance_value", "filter_distance", "distance_filter"])
         adminFilterDistance = filterDistVal.isEmpty ? distance : filterDistVal
         distanceSliderEnable = json["distance_slider_enable"].stringValue.lowercased() != "false"
         showLocationPop = json["show_location_pop"].stringValue
-        locationSort = json["location_sort"].stringValue
-        nearbymeHomepage = json["nearbyme_homepage"].stringValue.lowercased() == "true" || json["nearbyme_homepage"].boolValue
-        postedTimeEnable = json["posted_time_enable"].stringValue.lowercased() != "false"
+        let rawLocSort = json["location_sort"].stringValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        locationSort = (rawLocSort == "1" || rawLocSort == "enable" || rawLocSort == "true") ? "enable" : rawLocSort
+        nearbymeHomepage = parseBoolFlag(json["nearbyme_homepage"])
+        let postedShow = json["posted_time_enable"].exists() ? json["posted_time_enable"] : json["posted_time_show"]
+        postedTimeEnable = postedShow.stringValue.lowercased() != "false" && postedShow.stringValue.lowercased() != "disable"
         defaultState = json["default_State"].stringValue
         
-        // Payment gateway settings (Razorpay & PayUMoney)
+        // Post image limits & social login visibility toggles
+        let freeLimit = json["free_post_limit"].exists() ? json["free_post_limit"].intValue : json["ad_limit"].intValue
+        if freeLimit > 0 { freePostLimit = freeLimit }
+        let paidLimit = json["paid_post_limit"].exists() ? json["paid_post_limit"].intValue : json["upload_paid_image_count"].intValue
+        paidPostLimit = paidLimit > 0 ? paidLimit : freePostLimit
+
+        if !socialLogin.isEmpty {
+            if socialLogin["google"].exists() { googleLoginEnabled = parseBoolFlag(socialLogin["google"]) }
+            if socialLogin["facebook"].exists() { facebookLoginEnabled = parseBoolFlag(socialLogin["facebook"]) }
+            if socialLogin["phoneLogin"].exists() { phoneLoginEnabled = !socialLogin["phoneLogin"].stringValue.isEmpty && socialLogin["phoneLogin"].stringValue.lowercased() != "disable" }
+            if socialLogin["truecaller"].exists() { truecallerLoginEnabled = parseBoolFlag(socialLogin["truecaller"]) }
+        }
+        
+        // Payment gateway settings (Razorpay & PayUMoney, including camelCase flat aliases)
         let razorSettings = json["razorpay_settings"]
         razorpaymentKey = !json["razorpayment_key"].stringValue.isEmpty ? json["razorpayment_key"].stringValue : razorSettings["razorpay_keyid"].stringValue
         let payuSettings = json["payumoney_settings"]
-        let parsedPayuMode = !json["payu_mode"].stringValue.isEmpty ? json["payu_mode"].stringValue : payuSettings["payu_mode"].stringValue
+        let parsedPayuMode = !json["payu_mode"].stringValue.isEmpty ? json["payu_mode"].stringValue :
+            (!payuSettings["payu_mode"].stringValue.isEmpty ? payuSettings["payu_mode"].stringValue : payuSettings["payumoneyType"].stringValue)
         if !parsedPayuMode.isEmpty { payuMode = parsedPayuMode }
-        payuMerchantId = !json["payu_merchant_id"].stringValue.isEmpty ? json["payu_merchant_id"].stringValue : payuSettings["payu_merchant_id"].stringValue
-        payuMerchantKey = !json["payu_merchant_key"].stringValue.isEmpty ? json["payu_merchant_key"].stringValue : payuSettings["payu_merchant_key"].stringValue
-        payuMerchantSalt = !json["payu_merchant_salt"].stringValue.isEmpty ? json["payu_merchant_salt"].stringValue : payuSettings["payu_merchant_salt"].stringValue
-        payuMerchantSaltV2 = !json["payu_merchant_saltV2"].stringValue.isEmpty ? json["payu_merchant_saltV2"].stringValue : payuSettings["payu_merchant_saltV2"].stringValue
+        payuMerchantId = !json["payu_merchant_id"].stringValue.isEmpty ? json["payu_merchant_id"].stringValue :
+            (!payuSettings["payu_merchant_id"].stringValue.isEmpty ? payuSettings["payu_merchant_id"].stringValue : payuSettings["payumoneyMerchantId"].stringValue)
+        payuMerchantKey = !json["payu_merchant_key"].stringValue.isEmpty ? json["payu_merchant_key"].stringValue :
+            (!payuSettings["payu_merchant_key"].stringValue.isEmpty ? payuSettings["payu_merchant_key"].stringValue : payuSettings["payumoneyMerchantKey"].stringValue)
+        payuMerchantSalt = !json["payu_merchant_salt"].stringValue.isEmpty ? json["payu_merchant_salt"].stringValue :
+            (!payuSettings["payu_merchant_salt"].stringValue.isEmpty ? payuSettings["payu_merchant_salt"].stringValue : payuSettings["payumoneyMerchantSalt"].stringValue)
+        payuMerchantSaltV2 = !json["payu_merchant_saltV2"].stringValue.isEmpty ? json["payu_merchant_saltV2"].stringValue :
+            (!payuSettings["payu_merchant_saltV2"].stringValue.isEmpty ? payuSettings["payu_merchant_saltV2"].stringValue : payuSettings["payumoneyMerchantSaltv2"].stringValue)
         if !json["ios_surl"].stringValue.isEmpty { iosSurl = json["ios_surl"].stringValue }
         if !json["ios_furl"].stringValue.isEmpty { iosFurl = json["ios_furl"].stringValue }
         defaultPhonenumber = json["default_phonenumber"].stringValue
         
         // Chat security keywords & VerifyKit
         chatSecurity = json["chat_security"].arrayValue.map { $0.stringValue }
-        phoneloginoption = json["phoneloginoption"].stringValue
+        phoneloginoption = !json["phoneloginoption"].stringValue.isEmpty ? json["phoneloginoption"].stringValue : socialLogin["phoneLogin"].stringValue
         verifykitClientKey = json["verifykit_client_key"].stringValue
         verifykitClientSecretKey = json["verifykit_client_secret_key"].stringValue
         verifykitDeeplink = json["verifykit_deeplink"].stringValue
-        verifykitBlockManualOtp = json["verifykit_manual_block"].stringValue.lowercased() == "enable" || json["verifykit_manual_block"].boolValue
-        expiredSoldOption = json["expired_sold_option"].stringValue
+        verifykitBlockManualOtp = parseBoolFlag(json["verifykit_manual_block"])
+        expiredSoldOption = firstNonEmpty(["expired_sold_option", "expire_sold_view"])
         
         let privacyContentJson = json["privacy_content"]
         if !privacyContentJson.isEmpty {
             privacyContent = PrivacyContentModel(fromJson: privacyContentJson)
+        } else if !json["popup_title"].stringValue.isEmpty || !json["popup_content"].stringValue.isEmpty {
+            privacyContent = PrivacyContentModel(fromJson: json)
         }
         
         // Location feature mode configuration (normalize Android "0"/"1"/"2" or string labels)
-        let rawGoogleMap = json["googlemap"].stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawGoogleMap = firstNonEmpty(["googlemap", "googleMap"])
         switch rawGoogleMap {
         case "0": googlemap = "enable"
         case "1": googlemap = "image"
         case "2": googlemap = "adsense"
         default: googlemap = rawGoogleMap
         }
-        googlemapKey = json["googlemap_key"].stringValue
-        redirectUrl = json["redirect_url"].stringValue
+        googlemapKey = firstNonEmpty(["googlemap_key", "googleapikey"])
+        redirectUrl = firstNonEmpty(["redirect_url", "map_image_redirect_url"])
     }
       
 }

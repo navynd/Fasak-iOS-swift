@@ -87,7 +87,7 @@ class PromotionOptionViewController: UIViewController {
 
     private func selectedPromotionParams() -> (id: String, price: String, currency: String) {
         let currency = (self.viewModel.getPromotionModel?.result.currencyCode ?? "").trimmingCharacters(in: .whitespaces)
-        var promotionID = "0"
+        var promotionID = ""
         var price = "\(self.viewModel.getPromotionModel?.result.urgent ?? 0)"
         if self.view.tag == 1, let selectedCell = self.selectedTag,
            (self.viewModel.getPromotionModel?.result.otherPromotions.count ?? 0) > selectedCell {
@@ -126,8 +126,12 @@ class PromotionOptionViewController: UIViewController {
                 guard let self = self else { return }
                 self.activityLoader.startAnimating()
                 self.view.isUserInteractionEnabled = false
-                self.viewModel.requestRazorPaymentVerification(paymentSignature: signature, orderId: returnedOrderId, paymentId: paymentId, type: "promotion", itemId: self.itemID, promotionId: promotionID, onSuccess: { [weak self] _, _ in
-                    self?.completePromotionFlow()
+                self.viewModel.requestRazorPaymentVerification(paymentSignature: signature, orderId: returnedOrderId, paymentId: paymentId, type: "promotion", itemId: self.itemID, promotionId: promotionID, onSuccess: { [weak self] ok, msg in
+                    if ok {
+                        self?.completePromotionFlow()
+                    } else {
+                        self?.finishPromotionWithFailure(msg.isEmpty ? (getLanguage["somethingwrong"] ?? "Payment verification failed") : msg)
+                    }
                 }) { [weak self] err in
                     self?.finishPromotionWithFailure(err)
                 }
@@ -154,8 +158,12 @@ class PromotionOptionViewController: UIViewController {
                 guard let self = self else { return }
                 self.activityLoader.startAnimating()
                 self.view.isUserInteractionEnabled = false
-                self.viewModel.payuPromotion(user_id: userId, item_id: self.itemID, promotion_id: promotionID, txn_id: txnId, paid_amount: paidAmt, udf2: invoiceNo, onSuccess: { [weak self] _, _ in
-                    self?.completePromotionFlow()
+                self.viewModel.payuPromotion(user_id: userId, item_id: self.itemID, promotion_id: promotionID, txn_id: txnId, paid_amount: paidAmt, udf2: invoiceNo, onSuccess: { [weak self] ok, msg in
+                    if ok {
+                        self?.completePromotionFlow()
+                    } else {
+                        self?.finishPromotionWithFailure(msg.isEmpty ? (getLanguage["somethingwrong"] ?? "Payment verification failed") : msg)
+                    }
                 }) { [weak self] err in
                     self?.finishPromotionWithFailure(err)
                 }

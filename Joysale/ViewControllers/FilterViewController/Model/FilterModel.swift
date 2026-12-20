@@ -34,7 +34,7 @@ class FilterDataModel: Codable {
     var long: String!
     var itsTop: String!
     var itsToptittle: String!
-    init(type: String = "", Price: String = "0-99999999", Search_key: String = "", Category_id: String = "", subcategory_id: String = "", user_id: String = "", item_id: String = "", seller_id: String = "", sorting_id: String = "1", posted_within: String = "", distance: String = "", distance_type: String = "", filters: String = "", product_condition: String = "", child_category_id: String = "", location: String = "", lat: String = "", long: String = "",itsTop: String = "",itsToptittle: String = "", city: String = "", state: String = "", country: String = "", isDistanceSlider: Bool = false) {
+    init(type: String = "", Price: String = "0-99999999", Search_key: String = "", Category_id: String = "", subcategory_id: String = "", user_id: String = "", item_id: String = "", seller_id: String = "", sorting_id: String = "", posted_within: String = "", distance: String = "", distance_type: String = "", filters: String = "", product_condition: String = "", child_category_id: String = "", location: String = "", lat: String = "", long: String = "",itsTop: String = "",itsToptittle: String = "", city: String = "", state: String = "", country: String = "", isDistanceSlider: Bool = false) {
         self.type = type
         self.Price = Price
         self.Search_key = Search_key
@@ -147,7 +147,8 @@ class FilterDataModel: Codable {
                 trimmedLoc.lowercased() != CURRENT_LOCATION.lowercased() &&
                 !lat.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
                 parts.count >= 3
-            let nearbyByDefault = ADMIN_VIEW_MODEL.adminModel?.result.locationSort == "1" ||
+            let locSortVal = (ADMIN_VIEW_MODEL.adminModel?.result.locationSort ?? "").lowercased()
+            let nearbyByDefault = locSortVal == "1" || locSortVal == "enable" || locSortVal == "true" ||
                 (ADMIN_VIEW_MODEL.adminModel?.result.nearbymeHomepage ?? false)
             if hasGranularLocation && nearbyByDefault {
                 return "6"

@@ -25,7 +25,12 @@ class SiteMaintananceViewController: UIViewController {
     }
 
     @IBAction func closeButtonAct(_ sender: UIButton) {
-        exit(0)
+        ADMIN_VIEW_MODEL.getAdminData(onSuccess: { _ in
+            if ADMIN_VIEW_MODEL.adminModel?.result.siteMaintenance != "enable",
+               let appDelegate = UIApplication.shared.delegate as? AppDelegate {
+                appDelegate.setInitialViewController()
+            }
+        }) { _ in }
     }
 
 }

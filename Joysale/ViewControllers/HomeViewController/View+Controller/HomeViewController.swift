@@ -205,28 +205,46 @@ class HomeViewController: UIViewController, customLocationDelegate, FilterDelega
         return ((admin?.adsenseEnable ?? 0) == 1 || (admin?.googleAds ?? "").lowercased() == "enable") && !BANNNER_ID.isEmpty
     }
 
-    /// Top Banner priority: 1) Admin Banner -> 2) Exact-location Banner -> 3) Google AdSense
+    private var shouldShowInlineFeedAds: Bool {
+        return isAdSenseEnabled && activeTopBanners.isEmpty
+    }
+
+    /// Top Banner priority: Merged Admin + Location Banners -> Google AdSense
     private var activeTopBanners: [BannerDatumModel] {
+        var combined = [BannerDatumModel]()
+        var seen = Set<String>()
         let admin = ADMIN_VIEW_MODEL.adminModel?.result
-        if (admin?.banner ?? "").lowercased() == "enable", let adminBanners = admin?.bannerData, !adminBanners.isEmpty {
-            return adminBanners
+        if (admin?.banner ?? "").lowercased() == "enable", let adminBanners = admin?.bannerData {
+            for b in adminBanners {
+                let key = "\(b.bannerImage ?? "")|\(b.bannerURL ?? "")"
+                if !seen.contains(key) {
+                    seen.insert(key)
+                    combined.append(b)
+                }
+            }
         }
-        if self.isBannerEnabled && !self.localBannerData.isEmpty {
-            return self.localBannerData
+        if self.isBannerEnabled {
+            for b in self.localBannerData {
+                let key = "\(b.bannerImage ?? "")|\(b.bannerURL ?? "")"
+                if !seen.contains(key) {
+                    seen.insert(key)
+                    combined.append(b)
+                }
+            }
         }
-        return []
+        return combined
     }
 
     private func isFeedAdRow(_ row: Int) -> Bool {
-        return isAdSenseEnabled && ((row + 1) % 9 == 0)
+        return shouldShowInlineFeedAds && ((row + 1) % 9 == 0)
     }
 
     private func productIndex(forDisplayRow row: Int) -> Int {
-        return isAdSenseEnabled ? (row - (row / 9)) : row
+        return shouldShowInlineFeedAds ? (row - (row / 9)) : row
     }
 
     private func displayRow(forProductIndex index: Int) -> Int {
-        return isAdSenseEnabled ? (index + (index / 8)) : index
+        return shouldShowInlineFeedAds ? (index + (index / 8)) : index
     }
 
     func loadBannerAddOns() {
@@ -344,10 +362,25 @@ class HomeViewController: UIViewController, customLocationDelegate, FilterDelega
         HomeViewController.hasShownLocationPopupThisSession = true
         DispatchQueue.main.async { [weak self] in
             guard let self = self, self.isViewLoaded, self.view.window != nil else { return }
-            let pageObj = LocationViewController()
-            pageObj.delegate = self
-            pageObj.locationString = FILTER_DATA.location
-            self.navigationController?.pushViewController(pageObj, animated: true)
+            let alert = UIAlertController(
+                title: getLanguage["location"] ?? "Location",
+                message: getLanguage["select_location_msg"] ?? "Choose how you want to set your location.",
+                preferredStyle: .alert
+            )
+            alert.addAction(UIAlertAction(title: getLanguage["current_location"] ?? "Current Location", style: .default, handler: { [weak self] _ in
+                (UIApplication.shared.delegate as? AppDelegate)?.getCurrentLocation()
+                self?.offset = 0
+                self?.loadData()
+            }))
+            alert.addAction(UIAlertAction(title: getLanguage["enter_manually"] ?? "Enter Manually", style: .default, handler: { [weak self] _ in
+                guard let self = self else { return }
+                let pageObj = LocationViewController()
+                pageObj.delegate = self
+                pageObj.locationString = FILTER_DATA.location
+                self.navigationController?.pushViewController(pageObj, animated: true)
+            }))
+            alert.addAction(UIAlertAction(title: getLanguage["cancel"] ?? "Cancel", style: .cancel, handler: nil))
+            self.present(alert, animated: true, completion: nil)
         }
     }
     
@@ -356,7 +389,7 @@ class HomeViewController: UIViewController, customLocationDelegate, FilterDelega
         let lon = FILTER_DATA.long == "" ? "0" : FILTER_DATA.long
         let userId = UserDefaultModule.shared.getUserData()?.user_id ?? ""
         
-        self.viewModel.getBanners(lat: lat!, lon: lon!, user_id: userId, onSuccess: { (banners, status) in
+        self.viewModel.getBanners(lat: lat!, lon: lon!, user_id: userId, location: FILTER_DATA.location ?? "", city: FILTER_DATA.city ?? "", onSuccess: { (banners, status) in
             self.localBannerData = banners
             self.isBannerEnabled = (status == "enable")
             
@@ -435,7 +468,7 @@ class HomeViewController: UIViewController, customLocationDelegate, FilterDelega
         }
         self.isLoadingMore = true
         
-        self.viewModel.getItems(type: "search", price: Finalprice, search_key: FILTER_DATA.Search_key, category_id: FILTER_DATA.Category_id, subcategory_id: FILTER_DATA.subcategory_id, user_id: UserDefaultModule.shared.getUserData()?.user_id ?? "", item_id: FILTER_DATA.item_id, seller_id: FILTER_DATA.seller_id, sorting_id: FILTER_DATA.getSortID(), offset: "\(self.offset)", limit: "50", posted_within: FILTER_DATA.posted_within, distance: FILTER_DATA.distance, distance_type: FILTER_DATA.distance_type, lang_type: DEFAULT_LANGUAGE_CODE, filters: filterString, product_condition: "\(product_id)", child_category_id: FILTER_DATA.child_category_id, lon: FILTER_DATA.long, lat: FILTER_DATA.lat,search_type: search_type,promotionTags: self.promotionTags, onSuccess: { (success) in
+        self.viewModel.getItems(type: "search", price: Finalprice, search_key: FILTER_DATA.Search_key, category_id: FILTER_DATA.Category_id, subcategory_id: FILTER_DATA.subcategory_id, user_id: UserDefaultModule.shared.getUserData()?.user_id ?? "", item_id: FILTER_DATA.item_id, seller_id: FILTER_DATA.seller_id, sorting_id: FILTER_DATA.getSortID(), offset: "\(self.offset)", limit: "20", posted_within: FILTER_DATA.posted_within, distance: FILTER_DATA.distance, distance_type: FILTER_DATA.distance_type, lang_type: DEFAULT_LANGUAGE_CODE, filters: filterString, product_condition: "\(product_id)", child_category_id: FILTER_DATA.child_category_id, lon: FILTER_DATA.long, lat: FILTER_DATA.lat,search_type: search_type,promotionTags: self.promotionTags, search_location: FILTER_DATA.location ?? "", city_name: FILTER_DATA.city ?? "", product_type: "Active", onSuccess: { (success) in
             self.isLoadingMore = false
             if self.offset == 0 {
                 self.itemModel.removeAll()
@@ -982,13 +1015,17 @@ extension HomeViewController: likeDelegate, LikeButtonDelegate {
 
 extension HomeViewController: GADBannerViewDelegate{
     /// Tells the delegate an ad request loaded an ad.
-    func adViewDidReceiveAd(_ bannerView: GADBannerView) {
-        print("adViewDidReceiveAd")
+    func bannerViewDidReceiveAd(_ bannerView: GADBannerView) {
+        print("bannerViewDidReceiveAd")
         bannerView.isHidden = false
         bannerView.alpha = 0
         UIView.animate(withDuration: 1, animations: {
             bannerView.alpha = 1
         })
+    }
+
+    func adViewDidReceiveAd(_ bannerView: GADBannerView) {
+        bannerViewDidReceiveAd(bannerView)
     }
 
     /// Tells the delegate an ad request failed.

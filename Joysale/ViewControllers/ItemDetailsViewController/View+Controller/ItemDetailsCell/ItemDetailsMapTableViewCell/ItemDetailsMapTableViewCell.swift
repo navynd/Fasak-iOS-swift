@@ -73,12 +73,22 @@ class ItemDetailsMapTableViewCell: UITableViewCell {
             self.mailVerifyImageView.isHidden = true
         }
         if isFirst {
-            let url = "\(MAP_URL)\(itemDetails.latitude ?? 0),\(itemDetails.longitude ?? 0)" + "&zoom=15&size=\(Int(self.contentView.frame.width))x\(Int(self.mapImageView.frame.height-25))&maptype=roadmap&key=\(GOOGLE_MANUAL_API_KEY)&sensor=false.jpg"
             isFirst = false
-            print("mapURL \(url)")
-            self.mapImageView.sd_setImage(with: URL(string: url)) { (image, error, cache, url) in
-                if error != nil {
+            let isOption1 = (ADMIN_VIEW_MODEL.adminModel?.result.locationApiType ?? 1) == 1
+            if isOption1 || GOOGLE_MANUAL_API_KEY.isEmpty {
+                let fallbackUrl = ADMIN_VIEW_MODEL.adminModel?.result.googlemapKey ?? ""
+                if (ADMIN_VIEW_MODEL.adminModel?.result.googlemap ?? "") == "image", !fallbackUrl.isEmpty, let imgUrl = URL(string: fallbackUrl) {
+                    self.mapImageView.sd_setImage(with: imgUrl, placeholderImage: #imageLiteral(resourceName: "profilelogo"))
+                } else {
                     self.mapImageView.image = #imageLiteral(resourceName: "profilelogo")
+                }
+            } else {
+                let url = "\(MAP_URL)\(itemDetails.latitude ?? 0),\(itemDetails.longitude ?? 0)" + "&zoom=15&size=\(Int(self.contentView.frame.width))x\(Int(self.mapImageView.frame.height-25))&maptype=roadmap&key=\(GOOGLE_MANUAL_API_KEY)&sensor=false.jpg"
+                print("mapURL \(url)")
+                self.mapImageView.sd_setImage(with: URL(string: url)) { (image, error, cache, url) in
+                    if error != nil {
+                        self.mapImageView.image = #imageLiteral(resourceName: "profilelogo")
+                    }
                 }
             }
         }

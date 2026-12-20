@@ -146,7 +146,7 @@ extension ExchangeViewController: UICollectionViewDelegate, UICollectionViewData
     func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "ExchangeCollectionViewCell", for: indexPath) as! ExchangeCollectionViewCell
         if self.itemModel.count > indexPath.row {
-            cell.loadData(self.itemModel[indexPath.row])
+            cell.loadListLikeData(self.itemModel[indexPath.row])
             if let selectedVal = self.selectedItem, selectedVal.id == self.itemModel[indexPath.row].id {
                 cell.selectedView.isHidden = false
             }

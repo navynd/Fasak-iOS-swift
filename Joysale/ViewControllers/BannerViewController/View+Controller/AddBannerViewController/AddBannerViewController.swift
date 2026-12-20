@@ -413,7 +413,7 @@ extension AddBannerViewController: PaymentViewControllerDelegate {
         let lonStr = FILTER_DATA.long ?? ""
         let addr = FILTER_DATA.location ?? ""
         Utility.shared.startAnimation(viewController: self)
-        self.viewModel.payuBanner(user_id: userId, price: self.bannerResultModel?.pricePerDay ?? "", paid_amount: amt, lat: latStr, lon: lonStr, address: addr, app_banner_url: self.appImageURL, web_banner_url: self.webImageURL, app_banner_link: self.appLinkTextField.text!, web_banner_link: self.webLinkTextField.text!, start_date: self.updateUTCDateFormat(self.startTextField.text!), end_date: self.updateUTCDateFormat(self.endTextField.text!), payment_type: "payu", pay_id: paymentId, udf2: invoiceNo, onSuccess: { (success) in
+        self.viewModel.payuBanner(user_id: userId, price: amt, paid_amount: amt, lat: latStr, lon: lonStr, address: addr, app_banner_url: self.appImageURL, web_banner_url: self.webImageURL, app_banner_link: self.appLinkTextField.text!, web_banner_link: self.webLinkTextField.text!, start_date: self.updateUTCDateFormat(self.startTextField.text!), end_date: self.updateUTCDateFormat(self.endTextField.text!), payment_type: "payu", pay_id: paymentId, udf2: invoiceNo, onSuccess: { (success) in
             Utility.shared.stopAnimation(viewController: self)
             self.continueButton.isUserInteractionEnabled = true
             self.handleSuccess(success: success)
@@ -494,8 +494,10 @@ extension AddBannerViewController: PaymentViewControllerDelegate {
         if success {
             alert.message = getLanguage["banner_added_successfully"] ?? "banner_added_successfully"
         }
-        alert.addAction(UIAlertAction(title: getLanguage["ok"], style: .cancel, handler: { (UIAlertAction) in
-            self.navigationController?.popViewController(animated: true)
+        alert.addAction(UIAlertAction(title: getLanguage["ok"], style: .cancel, handler: { _ in
+            if success {
+                self.navigationController?.popViewController(animated: true)
+            }
         }))
         self.present(alert, animated: true, completion: nil)
     }

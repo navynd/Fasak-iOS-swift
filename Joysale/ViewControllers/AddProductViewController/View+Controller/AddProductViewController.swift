@@ -116,7 +116,7 @@ class AddProductViewController: UIViewController, customLocationDelegate {
     }
     func loadData() {
         DispatchQueue.main.async {
-            ADMIN_VIEW_MODEL.productBeforeAddData(lang_code: "en", onSuccess: { (success) in
+            ADMIN_VIEW_MODEL.productBeforeAddData(lang_code: DEFAULT_LANGUAGE_CODE, onSuccess: { (success) in
                 if (ADMIN_VIEW_MODEL.productBeforeModel?.status ?? false) {
     //                ADD_EDIT_ITEM_MODEL.currency = "\(ADMIN_VIEW_MODEL.productBeforeModel?.result.currency.first?.symbol ?? "")"
     //                self.tableView.reloadData()
@@ -139,7 +139,11 @@ class AddProductViewController: UIViewController, customLocationDelegate {
             }
             self.selectedCategory = category
             // Check If the category have Offer, Product condition & exchange to buy option
-            ADD_EDIT_ITEM_MODEL.make_offer = ((self.selectedCategory?.makeOffer ?? "") == "disable" || ADD_EDIT_ITEM_MODEL.giving_away || ADD_EDIT_ITEM_MODEL.make_offer != 0) ? 1 : 0
+            if (self.selectedCategory?.makeOffer ?? "") == "disable" || ADD_EDIT_ITEM_MODEL.giving_away {
+                ADD_EDIT_ITEM_MODEL.make_offer = 2
+            } else {
+                ADD_EDIT_ITEM_MODEL.make_offer = (ADD_EDIT_ITEM_MODEL.make_offer != 0 && ADD_EDIT_ITEM_MODEL.make_offer != 2) ? 1 : 0
+            }
             ADD_EDIT_ITEM_MODEL.item_condition = ((self.selectedCategory?.productCondition ?? "") != "enable") ? "" : ADD_EDIT_ITEM_MODEL.item_condition
             ADD_EDIT_ITEM_MODEL.exchange_to_buy = ((self.selectedCategory?.exchangeBuy ?? "") != "enable") ? false : ADD_EDIT_ITEM_MODEL.exchange_to_buy
             ADD_EDIT_ITEM_MODEL.instant_buy = (self.selectedCategory?.instantBuy ?? "" != "enable" || ADD_EDIT_ITEM_MODEL.giving_away) ? false : ADD_EDIT_ITEM_MODEL.instant_buy
@@ -273,7 +277,8 @@ class AddProductViewController: UIViewController, customLocationDelegate {
                 continue
             }
             group.enter()
-            CallParsingFunction().uploadImage(url: UPLOAD_IMAGE_URL, type: "item", image: item.image, onSuccess: { [weak self] (success) in
+            let uploadImageObj = Self.downsampleIfNeeded(item.image)
+            CallParsingFunction().uploadImage(url: UPLOAD_IMAGE_URL, type: "item", image: uploadImageObj, onSuccess: { [weak self] (success) in
                 guard let self = self else { group.leave(); return }
                 print("imageIndex: \(index)")
                 let uploadedName = success["Image","Name"].stringValue
@@ -334,7 +339,9 @@ class AddProductViewController: UIViewController, customLocationDelegate {
 //                }
 //                
                 if PROMOTION_FLAG {
-                    self.showHideView((self.viewModel.addModel?.promotionType ?? "normal").uppercased(), message: (self.viewModel.addModel?.message ?? ""))
+                    let rawMsg = self.viewModel.addModel?.message ?? ""
+                    let mappedMsg = (rawMsg == "Product waiting for admin approval") ? "successfully_postedadmin" : rawMsg
+                    self.showHideView((self.viewModel.addModel?.promotionType ?? "normal").uppercased(), message: mappedMsg)
                 }
                 else {
                     let pageObj = ViewProfileViewController()
@@ -438,6 +445,28 @@ class AddProductViewController: UIViewController, customLocationDelegate {
         }
         return ""
     }
+    private static func downsampleIfNeeded(_ image: UIImage) -> UIImage {
+        guard let data = image.jpegData(compressionQuality: 0.9), data.count > 2 * 1024 * 1024 else {
+            return image
+        }
+        let maxSide: CGFloat = 1600
+        let size = image.size
+        let longest = max(size.width, size.height)
+        guard longest > maxSide else {
+            if let compressed = image.jpegData(compressionQuality: 0.7), let out = UIImage(data: compressed) {
+                return out
+            }
+            return image
+        }
+        let scale = maxSide / longest
+        let newSize = CGSize(width: size.width * scale, height: size.height * scale)
+        UIGraphicsBeginImageContextWithOptions(newSize, false, 1.0)
+        image.draw(in: CGRect(origin: .zero, size: newSize))
+        let resized = UIGraphicsGetImageFromCurrentImageContext()
+        UIGraphicsEndImageContext()
+        return resized ?? image
+    }
+
     func changeFilterData() -> String? {
         self.updateFilterData = Utility.shared.filterStringToDict(ADD_EDIT_ITEM_MODEL.filters)
         var filterArray = [[String: String]]()
@@ -447,7 +476,6 @@ class AddProductViewController: UIViewController, customLocationDelegate {
                     if let parentVal = filterVal.values.filter({$0.parentId == id.id && id.catType == filterVal.categoryType}).first {
                         let filterDict: [String: String] = ["parent_id": filterVal.id, "parent_label": filterVal.label, "type": "dropdown", "child_id": parentVal.parentId, "child_label": parentVal.parentLabel]
                         filterArray.append(filterDict)
-                        break
                     }
                 }
             }
@@ -457,7 +485,6 @@ class AddProductViewController: UIViewController, customLocationDelegate {
                         if let child = subParent.parentValues.filter({$0.childId == id.id && filterVal.categoryType == id.catType}).first {
                             let filterDict: [String: String] = ["parent_id": filterVal.id, "parent_label": filterVal.label, "type": "multilevel", "child_id": child.childId, "child_label": child.childName, "subparent_id": subParent.parentId, "subparent_label": subParent.parentLabel]
                             filterArray.append(filterDict)
-                            break
                         }
                     }
                 }

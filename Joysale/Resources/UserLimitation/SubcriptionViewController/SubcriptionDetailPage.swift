@@ -71,7 +71,7 @@ class SubcriptionDetailPage: UIViewController {
         
         self.navigationController?.customRightBarButtonView(title: "", fColor: "whitecolor", fontName: UIFont(name: APP_FONT_REGULAR, size: 14), imageName: "detail_back", isLeft: true, vc: self, transparantView: false)
         
-        let historyBtn = UIBarButtonItem(image: UIImage(named: "advertise_history"), style: .plain, target: self, action: #selector(historyBtnTapped))
+        let historyBtn = UIBarButtonItem(image: UIImage(named: "advertise_history"), style: .plain, target: self, action: #selector(historyBtnTapped)).withoutLiquidGlass()
         historyBtn.tintColor = .white
         self.navigationItem.rightBarButtonItem = historyBtn
         
@@ -131,6 +131,13 @@ class SubcriptionDetailPage: UIViewController {
     }
     
     func updateUI(with result: ProfileResultModel) {
+        let subscriptions = self.viewModel.subcribeDetailModel?.result ?? []
+        let activeSubscription = subscriptions.first(where: {
+            let current = ($0.currentStatus ?? "").lowercased()
+            let status = ($0.status ?? "").lowercased()
+            return current == "live" || status == "live"
+        }) ?? subscriptions.first
+
         // Validity Text
         let validityText = "Subscription Plan Validity 30 Days Only"
         let attributedString = NSMutableAttributedString(string: validityText)
@@ -145,31 +152,50 @@ class SubcriptionDetailPage: UIViewController {
              // currentSubscriptionTitleLabel?.attributedText = attributedString
         }
         
-        // Status
-       // statusLabel?.text = getLanguage[(result.currentStatus ?? "").lowercased()] ?? (result.currentStatus ?? "")
+        // Status (stored on SubscribeResultModel from getSubscriData)
+        let currentStatusValue = activeSubscription?.currentStatus ?? ""
+        let statusValue = activeSubscription?.status ?? ""
+        let rawStatus = !currentStatusValue.isEmpty ? currentStatusValue : statusValue
+        statusLabel?.text = getLanguage[rawStatus.lowercased()] ?? rawStatus
         
-        // Remaining Posts
+        // Remaining Posts (prefer ProfileResultModel, fall back to SubscribeResultModel)
+        let profileFreePost = result.remainingFreePost ?? ""
+        let subFreePost = activeSubscription?.remainingFreePost ?? ""
+        let freePost = !profileFreePost.isEmpty ? profileFreePost : (!subFreePost.isEmpty ? subFreePost : "0")
+
+        let profilePaidPost = result.remainingPaidPost ?? ""
+        let subPaidPost = activeSubscription?.remainingPaidPost ?? ""
+        let paidPost = !profilePaidPost.isEmpty ? profilePaidPost : (!subPaidPost.isEmpty ? subPaidPost : "0")
+
         // If we have the specific outlets
         if let freeLabel = remainingFreePostLabel {
-            freeLabel.text = result.remainingFreePost ?? "0"
+            freeLabel.text = freePost
         } else {
             // Fallback to availablePostLabel if specific one is missing
-            availablePostLabel?.text = "Free: \(result.remainingFreePost ?? "0") | Paid: \(result.remainingPaidPost ?? "0")"
+            availablePostLabel?.text = "Free: \(freePost) | Paid: \(paidPost)"
         }
         
         if let paidLabel = remainingPaidPostLabel {
-            paidLabel.text = result.remainingPaidPost ?? "0"
+            paidLabel.text = paidPost
         }
         
-        // Subscription Plan Name
-      //  currentSubscriptionLabel?.text = result.subscriptionPlan ?? "0"
+        // Subscription Plan Name & Available Posts (stored on SubscribeResultModel)
+        let planName = activeSubscription?.subscriptionPlan ?? ""
+        currentSubscriptionLabel?.text = !planName.isEmpty ? planName : "0"
+
+        let avail = (activeSubscription?.availablePosts ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if remainingFreePostLabel != nil {
+            if !avail.isEmpty {
+                availablePostLabel?.text = avail
+            } else if let totalPost = activeSubscription?.totalPost {
+                availablePostLabel?.text = "\(totalPost)"
+            } else {
+                availablePostLabel?.text = "0"
+            }
+        }
         
         // Button visibility
-//        if (result.availablePosts ?? "" == "" || result.availablePosts ?? "" == "0") {
-//            subscripeButton?.isHidden = false
-//        } else {
-//            subscripeButton?.isHidden = true
-//        }
+        subscripeButton?.isHidden = !(avail.isEmpty || avail == "0")
     }
     
     @IBAction func subscripeButtonAct(_ sender: UIButton) {

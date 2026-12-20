@@ -54,6 +54,13 @@ class ExchangeListViewController: MXSegmentedPagerController {
             selectedPage.loadData()
         }
     }
+    func reloadTab(at index: Int) {
+        if index >= 0 && index < self.exchangeVC.count {
+            self.exchangeVC[index].loadData()
+        } else {
+            self.reloadData()
+        }
+    }
     override func viewWillDisappear(_ animated: Bool) {
         self.navigationController?.isNavigationBarHidden = false
         

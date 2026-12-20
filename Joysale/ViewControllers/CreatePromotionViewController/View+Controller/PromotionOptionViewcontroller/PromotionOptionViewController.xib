@@ -81,7 +81,7 @@
                 <constraint firstItem="CQs-Tz-maP" firstAttribute="top" secondItem="fnl-2z-Ty3" secondAttribute="top" id="GRa-cj-Q6q"/>
                 <constraint firstItem="NZq-7m-kQd" firstAttribute="centerY" secondItem="CQs-Tz-maP" secondAttribute="centerY" id="GRs-AV-HxS"/>
                 <constraint firstItem="CQs-Tz-maP" firstAttribute="leading" secondItem="fnl-2z-Ty3" secondAttribute="leading" id="LB3-Qe-IJD"/>
-                <constraint firstAttribute="bottom" secondItem="CQs-Tz-maP" secondAttribute="bottom" id="fql-02-paR"/>
+                <constraint firstItem="fnl-2z-Ty3" firstAttribute="bottom" secondItem="CQs-Tz-maP" secondAttribute="bottom" id="fql-02-paR"/>
                 <constraint firstItem="NZq-7m-kQd" firstAttribute="centerX" secondItem="CQs-Tz-maP" secondAttribute="centerX" id="iTx-7a-Ac4"/>
             </constraints>
             <point key="canvasLocation" x="139" y="123"/>

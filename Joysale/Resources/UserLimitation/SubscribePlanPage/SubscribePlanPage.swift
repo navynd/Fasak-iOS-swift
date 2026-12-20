@@ -285,10 +285,14 @@ class SubscribePlanPage: UIViewController, UITableViewDelegate, UITableViewDataS
                 guard let self = self else { return }
                 Utility.shared.startAnimation(viewController: self)
                 self.view.isUserInteractionEnabled = false
-                self.viewModel.requestRazorPaymentVerification(paymentSignature: signature, orderId: returnedOrderId, paymentId: paymentId, type: "paypostplan", subscriptionId: subscriptionId, onSuccess: { [weak self] _, _ in
-                    self?.completeSubscriptionFlow()
-                }) { [weak self] _ in
-                    self?.finishSubscriptionWithFailure()
+                self.viewModel.requestRazorPaymentVerification(paymentSignature: signature, orderId: returnedOrderId, paymentId: paymentId, type: "paypostplan", subscriptionId: subscriptionId, onSuccess: { [weak self] ok, msg in
+                    if ok {
+                        self?.completeSubscriptionFlow()
+                    } else {
+                        self?.finishSubscriptionWithFailure(msg)
+                    }
+                }) { [weak self] err in
+                    self?.finishSubscriptionWithFailure(err)
                 }
             } onCancelOrError: { [weak self] _, msg in
                 guard let self = self else { return }
@@ -315,10 +319,14 @@ class SubscribePlanPage: UIViewController, UITableViewDelegate, UITableViewDataS
                 guard let self = self else { return }
                 Utility.shared.startAnimation(viewController: self)
                 self.view.isUserInteractionEnabled = false
-                self.viewModel.payuSubscription(user_id: userId, subscription_id: subscriptionId, txn_id: txnId, paid_amount: paidAmt, udf2: invoiceNo, onSuccess: { [weak self] _, _ in
-                    self?.completeSubscriptionFlow()
-                }) { [weak self] _ in
-                    self?.finishSubscriptionWithFailure()
+                self.viewModel.payuSubscription(user_id: userId, subscription_id: subscriptionId, txn_id: txnId, paid_amount: paidAmt, udf2: invoiceNo, onSuccess: { [weak self] ok, msg in
+                    if ok {
+                        self?.completeSubscriptionFlow()
+                    } else {
+                        self?.finishSubscriptionWithFailure(msg)
+                    }
+                }) { [weak self] err in
+                    self?.finishSubscriptionWithFailure(err)
                 }
             } onCancelOrError: { [weak self] _, msg in
                 guard let self = self else { return }
@@ -353,14 +361,15 @@ extension SubscribePlanPage: PaymentViewControllerDelegate {
         self.present(alert, animated: true, completion: nil)
     }
 
-    private func finishSubscriptionWithFailure() {
+    private func finishSubscriptionWithFailure(_ message: String = "") {
         Utility.shared.stopAnimation(viewController: self)
         self.activityLoader.stopAnimating()
         self.view.isUserInteractionEnabled = true
         self.subscribeNowBtn.isUserInteractionEnabled = true
-        let pageObj = SubcriptionDetailPage()
-        pageObj.isTabBar = true
-        self.delegate.navigationController.pushViewController(pageObj, animated: true)
+        let alertMessage = message.isEmpty ? (getLanguage["somethingwrong"] ?? "Payment failed. Please try again.") : message
+        let alert = UIAlertController(title: getLanguage["alert"] ?? "Alert", message: alertMessage, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "OK", style: .cancel, handler: nil))
+        self.present(alert, animated: true, completion: nil)
     }
 
     func payAct(type: String, token: String) {

@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>UIDesignRequiresCompatibility</key>
+	<true/>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -30,6 +32,16 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>com.googleusercontent.apps.70014839817-lk6nmoq54o9g83rc46judtb7ofh2st1t</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>fasak.com</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>fasak.com</string>
 			</array>
 		</dict>
 	</array>
@@ -66,7 +78,7 @@
 		<string>googlegmail</string>
 	</array>
 	<key>MGLMapboxAccessToken</key>
-	<string>pk.eyJ1Ijoic3BhcmVncnViIiwiYSI6ImNqbWs3amRlcjA2bXkzc28zMmtrYjMyZXMifQ.W9oE5te96I9amWEi4KNczA</string>
+	<string></string>
 	<key>MGLMapboxMetricsEnabledSettingShownInApp</key>
 	<true/>
 	<key>NSAppTransportSecurity</key>
@@ -231,6 +243,23 @@
 		<string>Proxima Nova Regular.OTF</string>
 		<string>MARK SIMONSON - PROXIMA NOVA SEMIBOLD.OTF</string>
 	</array>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Default Configuration</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

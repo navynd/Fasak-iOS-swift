@@ -105,16 +105,17 @@ class FilterTableViewCell: UITableViewCell, UITextFieldDelegate {
                  if !FILTER_DATA.isDistanceSlider || (FILTER_DATA.distance ?? "").isEmpty {
                      FILTER_DATA.distance = rule.defaultKm
                  }
-                 // Clamp if switching from 3000/500 down to city scale
+                 // Fall back to level default if switching from 3000/500 down to city scale
                  if let distVal = Float(FILTER_DATA.distance ?? ""), distVal > rule.maxKm {
-                     FILTER_DATA.distance = "\(Int(rule.maxKm))"
+                     FILTER_DATA.distance = rule.defaultKm
                  }
                  self.distanceButton.isHidden = false
                  let distInt = Int(FILTER_DATA.distance ?? "") ?? 0
+                 let unit = !(FILTER_DATA.distance_type ?? "").isEmpty ? FILTER_DATA.distance_type! : (ADMIN_VIEW_MODEL.adminModel?.result.distanceType ?? "km")
                  if FILTER_DATA.distance == "" || distInt == 0 {
                      self.distanceButton.isHidden = true
                  } else {
-                     self.distanceButton.setTitle("\(distInt) km", for: .normal)
+                     self.distanceButton.setTitle("\(distInt) \(unit)", for: .normal)
                  }
                  self.slider.value = min(Float(distInt), rule.maxKm)
                  self.slider.layoutIfNeeded()
