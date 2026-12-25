@@ -34,10 +34,18 @@ class HomeHeaderCollectionViewCell: UICollectionViewCell {
 
     }
     func loadData(_ bannerData: [BannerDatumModel]) {
-        self.pageControll.isHidden = false
-        self.pageControll.numberOfPages = bannerData.count
         self.bannerData = bannerData
+        self.pageControll.numberOfPages = bannerData.count
+        self.pageControll.isHidden = bannerData.count <= 1
+        if bannerData.isEmpty {
+            self.pageControll.currentPage = 0
+        } else if self.pageControll.currentPage >= bannerData.count {
+            self.pageControll.currentPage = 0
+        }
         self.collectionView.reloadData()
+        if !bannerData.isEmpty && self.pageControll.currentPage == 0 {
+            self.collectionView.setContentOffset(.zero, animated: false)
+        }
     }
 }
 extension HomeHeaderCollectionViewCell: UICollectionViewDelegate, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
@@ -48,21 +56,30 @@ extension HomeHeaderCollectionViewCell: UICollectionViewDelegate, UICollectionVi
     func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "BannerCollectionViewCell", for: indexPath) as! BannerCollectionViewCell
         if indexPath.row < self.bannerData.count {
-            self.activityView.startAnimating()
-            self.activityView.isHidden = false
-
-            cell.bannerImageView.sd_setImage(with: URL(string: bannerData[indexPath.row].bannerImage)) { (image, error, cache, url) in
+            let imageUrlStr = (bannerData[indexPath.row].bannerImage ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if let imageUrl = URL(string: imageUrlStr), !imageUrlStr.isEmpty {
+                self.activityView.startAnimating()
+                self.activityView.isHidden = false
+                cell.bannerImageView.sd_setImage(with: imageUrl) { (image, error, cache, url) in
+                    self.activityView.stopAnimating()
+                    self.activityView.isHidden = true
+                    if error != nil {
+                        cell.bannerImageView.image = #imageLiteral(resourceName: "applogo")
+                    }
+                }
+            } else {
                 self.activityView.stopAnimating()
                 self.activityView.isHidden = true
-                if error != nil {
-                    cell.bannerImageView.image = #imageLiteral(resourceName: "applogo")
-                }
+                cell.bannerImageView.image = #imageLiteral(resourceName: "applogo")
             }
         }
         return cell
     }
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
-        self.homeVC?.bannerURLAct(bannerData[indexPath.row].bannerURL)
+        guard indexPath.row < bannerData.count else { return }
+        let urlStr = (bannerData[indexPath.row].bannerURL ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !urlStr.isEmpty else { return }
+        self.homeVC?.bannerURLAct(urlStr)
     }
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
         return CGSize(width: self.frame.width, height: 250)

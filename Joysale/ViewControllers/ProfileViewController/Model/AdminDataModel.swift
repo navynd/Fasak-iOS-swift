@@ -19,19 +19,23 @@ class AdminDataModel {
         if json.isEmpty{
             return
         }
+        func parseStatusBool(_ val: JSON) -> Bool {
+            let s = val.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return val.boolValue || s == "true" || s == "1" || s == "yes" || s == "enable"
+        }
         let resultJson = json["result"]
         if !resultJson.isEmpty{
             result = AdminResultModel(fromJson: resultJson)
-            status = json["status"].exists() ? json["status"].boolValue : true
+            status = json["status"].exists() ? parseStatusBool(json["status"]) : true
         } else if json["status"].exists() {
             result = AdminResultModel(fromJson: json)
-            status = json["status"].boolValue
+            status = parseStatusBool(json["status"])
         } else if json["site_maintenance_mode"].exists() || json["site_maintenance"].exists() || json["category"].exists() || json["google_ads_mobile"].exists() || json["buynow"].exists() || json["sitepaymentmodes"].exists() {
             // Flat admin-settings payload without wrapper or status key (matches Android AdminDataResponseDeserializer)
             result = AdminResultModel(fromJson: json)
             status = true
         } else {
-            status = json["status"].boolValue
+            status = parseStatusBool(json["status"])
         }
     }
 
@@ -139,12 +143,39 @@ class AdminResultModel{
             return val.boolValue || s == "true" || s == "1" || s == "enable" || s == "yes" || s == "on"
         }
 
+        func parseEnableString(_ keys: [String]) -> String {
+            for k in keys {
+                let raw = json[k]
+                if raw.exists() && raw.type != .null {
+                    let s = raw.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                    if s == "enable" || s == "1" || s == "true" || s == "yes" || s == "on" || raw.boolValue {
+                        return "enable"
+                    }
+                    if s == "disable" || s == "0" || s == "false" || s == "no" || s == "off" {
+                        return "disable"
+                    }
+                }
+            }
+            return "disable"
+        }
+
         adminCurrencyCode = json["admin_currency_code"].stringValue
         adminPaymentType = firstNonEmpty(["admin_payment_type", "payment_settings"])
-        banner = firstNonEmpty(["banner", "home_banner"])
+        banner = parseEnableString(["banner", "home_banner"])
         bannerData = [BannerDatumModel]()
-        let bannerDataArray = json["bannerData"].arrayValue
-        for bannerDataJson in bannerDataArray{
+        let rawBannerData = json["bannerData"]
+        let bannerDataArray: [JSON]
+        if rawBannerData.type == .array {
+            bannerDataArray = rawBannerData.arrayValue
+        } else if let str = rawBannerData.string,
+                  let data = str.data(using: .utf8),
+                  let parsed = try? JSON(data: data),
+                  parsed.type == .array {
+            bannerDataArray = parsed.arrayValue
+        } else {
+            bannerDataArray = []
+        }
+        for bannerDataJson in bannerDataArray {
             let value = BannerDatumModel(fromJson: bannerDataJson)
             bannerData.append(value)
         }
@@ -169,7 +200,7 @@ class AdminResultModel{
         facebookAppid = !json["facebook_appid"].stringValue.isEmpty ? json["facebook_appid"].stringValue : socialLogin["facebook"]["appid"].stringValue
         facebookSecret = !json["facebook_secret"].stringValue.isEmpty ? json["facebook_secret"].stringValue : socialLogin["facebook"]["secret"].stringValue
         givingAway = firstNonEmpty(["giving_away", "givingaway"])
-        paidBanner = firstNonEmpty(["paid_banner", "paidbannerstatus"])
+        paidBanner = parseEnableString(["paid_banner", "paidbannerstatus"])
         let priceRangeJson = json["price_range"]
         if !priceRangeJson.isEmpty{
             priceRange = PriceRangeModel(fromJson: priceRangeJson)
@@ -198,7 +229,7 @@ class AdminResultModel{
         if googleAdsIos.isEmpty { googleAdsIos = admobBannerId }
         if googleAds.isEmpty { googleAds = (adsenseEnable == 1) ? "enable" : "disable" }
         admobNativeStatus = json["admob_native_status"].exists() ? json["admob_native_status"].intValue : (parseBoolFlag(json["native_ad"]) ? 1 : 0)
-        admobNativeIdIos = json["admob_native_id_ios"].stringValue
+        admobNativeIdIos = firstNonEmpty(["admob_native_id_ios", "native_ad_ios"])
         industrialAdsEnabled = parseBoolFlag(json["industrial_ads_enabled"]) || parseBoolFlag(json["industrialads"])
         googleInterstitialAds = json["google_interstitial_ads"].stringValue
         if interestitialKeyIos.isEmpty { interestitialKeyIos = googleInterstitialAds }
@@ -247,6 +278,11 @@ class AdminResultModel{
             if socialLogin["phoneLogin"].exists() { phoneLoginEnabled = !socialLogin["phoneLogin"].stringValue.isEmpty && socialLogin["phoneLogin"].stringValue.lowercased() != "disable" }
             if socialLogin["truecaller"].exists() { truecallerLoginEnabled = parseBoolFlag(socialLogin["truecaller"]) }
         }
+        // Flat live admindatas keys (e.g. "googlelogin": "enable", "facebooklogin": "disable", "phoneLogin": "enable", "truecallerlogin": "disable")
+        if json["googlelogin"].exists() { googleLoginEnabled = parseBoolFlag(json["googlelogin"]) }
+        if json["facebooklogin"].exists() { facebookLoginEnabled = parseBoolFlag(json["facebooklogin"]) }
+        if json["phoneLogin"].exists() { phoneLoginEnabled = parseBoolFlag(json["phoneLogin"]) }
+        if json["truecallerlogin"].exists() { truecallerLoginEnabled = parseBoolFlag(json["truecallerlogin"]) }
         
         // Payment gateway settings (Razorpay & PayUMoney, including camelCase flat aliases)
         let razorSettings = json["razorpay_settings"]

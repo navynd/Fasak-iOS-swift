@@ -2635,9 +2635,13 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Joysale/Pods-Joysale-frameworks-${CONFIGURATION}-input-files.xcfilelist",
 			);
+			inputPaths = (
+			);
 			name = "[CP] Embed Pods Frameworks";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Joysale/Pods-Joysale-frameworks-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -2670,9 +2674,13 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Joysale/Pods-Joysale-resources-${CONFIGURATION}-input-files.xcfilelist",
 			);
+			inputPaths = (
+			);
 			name = "[CP] Copy Pods Resources";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Joysale/Pods-Joysale-resources-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -3007,7 +3015,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "This app requires access to your camera to let you add pictures to post the product";
 				INFOPLIST_KEY_NSLocationAlwaysUsageDescription = "You can see the product list on home page who are posted the product near by your location and share your current location to chat";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "You can see the product list on home page who are posted the product near by your location and share your current location to chat";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = " Joysale For record and send audio to your friends";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = " Fasak For record and send audio to your friends";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "This app wants to use your photos to let you add pictures to post and share";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UIMainStoryboardFile = "";
@@ -3055,7 +3063,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "This app requires access to your camera to let you add pictures to post the product";
 				INFOPLIST_KEY_NSLocationAlwaysUsageDescription = "You can see the product list on home page who are posted the product near by your location and share your current location to chat";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "You can see the product list on home page who are posted the product near by your location and share your current location to chat";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = " Joysale For record and send audio to your friends";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = " Fasak For record and send audio to your friends";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "This app wants to use your photos to let you add pictures to post and share";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UIMainStoryboardFile = "";

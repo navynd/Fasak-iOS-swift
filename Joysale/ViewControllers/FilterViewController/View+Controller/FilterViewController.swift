@@ -118,14 +118,20 @@ class FilterViewController: UIViewController, UITextFieldDelegate {
     @objc func barButtonAction(_ notification: Notification) {
         if let isLeft = notification.userInfo?["isLeft"] as? Int {
             print(isLeft)
-            if isLeft == 1 {
+            // Utility.customRightBarButtonView tags: left ("cancel") = 0, right ("reset") = 1
+            if isLeft == 0 {
                 // Cancel: leave previous filters intact and go back
                 self.navigationController?.popViewController(animated: true)
             }
-            else {
-                // Reset: clear all filters and notify delegate
+            else if isLeft == 1 {
+                // Reset: clear all filters, refresh local state, persist, and notify delegate
                 FILTER_DATA = FilterDataModel()
                 UserDefaultModule.shared.setFilterData(FILTER_DATA)
+                self.filterData.removeAll()
+                self.updateFilterData = nil
+                self.minimumPrice = 0
+                self.maximumPrice = 999999999999
+                self.tableView.reloadData()
                 self.filterDelegate?.filterAct(FILTER_DATA)
                 self.navigationController?.popViewController(animated: true)
             }

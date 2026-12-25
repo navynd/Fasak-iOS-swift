@@ -39,17 +39,22 @@ class HomeViewModel {
     }
     
     public func getBanners(lat: String, lon: String, user_id: String, location: String = "", city: String = "", onSuccess success: @escaping ([BannerDatumModel], String) -> Void, onFailure failure: @escaping (String) -> Void) {
-        var parameter: [String: Any] = ["lat": lat, "lon": lon, "user_id": user_id]
+        var parameter: [String: Any] = [
+            "lat": lat.isEmpty ? "null" : lat,
+            "lon": lon.isEmpty ? "null" : lon,
+            "user_id": user_id.isEmpty ? "null" : user_id
+        ]
         if !location.isEmpty { parameter["location"] = location }
         if !city.isEmpty { parameter["city"] = city }
         CallParsingFunction().postDataCall(subURl: FINDUSER_BANNER, params: parameter, onSuccess: { (response) in
             print("Banner Response: \(response)")
-            let status = response["status"].stringValue
+            let statusStr = response["status"].stringValue.lowercased()
+            let isSuccess = response["status"].boolValue || statusStr == "true" || statusStr == "1"
             let bannerStatus = response["banner"].stringValue
             var banners = [BannerDatumModel]()
-            if status == "true" {
+            if isSuccess || !response["bannerData"].arrayValue.isEmpty {
                 let bannerDataArray = response["bannerData"].arrayValue
-                for bannerDataJson in bannerDataArray{
+                for bannerDataJson in bannerDataArray {
                     let value = BannerDatumModel(fromJson: bannerDataJson)
                     banners.append(value)
                 }

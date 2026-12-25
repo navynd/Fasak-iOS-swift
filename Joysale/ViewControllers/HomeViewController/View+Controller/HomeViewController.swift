@@ -66,6 +66,8 @@ class HomeViewController: UIViewController, customLocationDelegate, FilterDelega
     
     var localBannerData = [BannerDatumModel]()
     var isBannerEnabled = false
+    private var bannerRequestSequence = 0
+    private var nativeAdsByRow = [Int: GADNativeAd]()
     private static var hasShownLocationPopupThisSession = false
     
     
@@ -205,32 +207,57 @@ class HomeViewController: UIViewController, customLocationDelegate, FilterDelega
         return ((admin?.adsenseEnable ?? 0) == 1 || (admin?.googleAds ?? "").lowercased() == "enable") && !BANNNER_ID.isEmpty
     }
 
-    private var shouldShowInlineFeedAds: Bool {
-        return isAdSenseEnabled && activeTopBanners.isEmpty
+    private var activeNativeAdUnitID: String {
+        let adminNativeID = (ADMIN_VIEW_MODEL.adminModel?.result.admobNativeIdIos ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return !adminNativeID.isEmpty ? adminNativeID : "ca-app-pub-3940256099942544/3986624511"
     }
 
-    /// Top Banner priority: Merged Admin + Location Banners -> Google AdSense
+    private var shouldShowInlineFeedAds: Bool {
+        let admin = ADMIN_VIEW_MODEL.adminModel?.result
+        return (admin?.adsenseEnable ?? 0) == 1 ||
+            (admin?.googleAds ?? "").lowercased() == "enable" ||
+            (admin?.admobNativeStatus ?? 0) == 1
+    }
+
+    private var isNativeAdEnabled: Bool {
+        return (ADMIN_VIEW_MODEL.adminModel?.result.admobNativeStatus ?? 0) == 1
+    }
+
+    private var shouldShowTopNativeAd: Bool {
+        // Match old Fasak iOS (1st pic): when admob_native_status == 1, show the Native Ad card at the top of Home;
+        // otherwise show Admin/Location banner carousel first, falling back to Google Ad if no banner exists.
+        return isNativeAdEnabled || (activeTopBanners.isEmpty && shouldShowInlineFeedAds)
+    }
+
+    private var shouldShowTopBannerCarousel: Bool {
+        return !isNativeAdEnabled && !activeTopBanners.isEmpty
+    }
+
+    /// Top Banner priority matching Android's `rebuildDisplayBanners()`:
+    /// - General banners when Admin `home_banner` / `banner` is enabled
+    /// - Paid location banners when Admin `paid_banner` / `paidbannerstatus` is enabled
+    /// Deduplicated by trimmed bannerImage (fallback bannerURL).
     private var activeTopBanners: [BannerDatumModel] {
         var combined = [BannerDatumModel]()
         var seen = Set<String>()
         let admin = ADMIN_VIEW_MODEL.adminModel?.result
-        if (admin?.banner ?? "").lowercased() == "enable", let adminBanners = admin?.bannerData {
-            for b in adminBanners {
-                let key = "\(b.bannerImage ?? "")|\(b.bannerURL ?? "")"
-                if !seen.contains(key) {
-                    seen.insert(key)
-                    combined.append(b)
-                }
+
+        func appendUnique(_ source: [BannerDatumModel]) {
+            for b in source {
+                let img = (b.bannerImage ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let url = (b.bannerURL ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let key = !img.isEmpty ? img : url
+                guard !key.isEmpty, !seen.contains(key) else { continue }
+                seen.insert(key)
+                combined.append(b)
             }
         }
-        if self.isBannerEnabled {
-            for b in self.localBannerData {
-                let key = "\(b.bannerImage ?? "")|\(b.bannerURL ?? "")"
-                if !seen.contains(key) {
-                    seen.insert(key)
-                    combined.append(b)
-                }
-            }
+
+        if (admin?.banner ?? "").lowercased() == "enable", let adminBanners = admin?.bannerData {
+            appendUnique(adminBanners)
+        }
+        if (admin?.paidBanner ?? "").lowercased() == "enable" {
+            appendUnique(self.localBannerData)
         }
         return combined
     }
@@ -248,33 +275,9 @@ class HomeViewController: UIViewController, customLocationDelegate, FilterDelega
     }
 
     func loadBannerAddOns() {
-        // Priority 1 (Admin Banner) and Priority 2 (Location Banner) suppress top AdSense banner
-        if !self.activeTopBanners.isEmpty {
-            self.bannerView.isHidden = true
-            return
-        }
-        
-        if isAdSenseEnabled {
-            self.bannerView.subviews.forEach { $0.removeFromSuperview() }
-            self.bannerView.layer.borderColor = UIColor.lightGray.cgColor
-            self.bannerView.layer.borderWidth = 1
-            bannerView1 = GADBannerView(adSize: GADAdSizeBanner)
-            bannerView1.translatesAutoresizingMaskIntoConstraints = false
-            bannerView.addSubview(bannerView1)
-            bannerView1.leftAnchor.constraint(equalTo: bannerView.leftAnchor, constant: 0).isActive = true
-            bannerView1.rightAnchor.constraint(equalTo: bannerView.rightAnchor, constant: 0).isActive = true
-            bannerView1.topAnchor.constraint(equalTo: bannerView.topAnchor, constant: 0).isActive = true
-            bannerView1.bottomAnchor.constraint(equalTo: bannerView.bottomAnchor, constant: 0).isActive = true
-            
-            self.bannerView1.frame  = self.bannerView.bounds
-            self.bannerView.isHidden = false
-            self.bannerView1.adUnitID = BANNNER_ID
-            self.bannerView1.rootViewController = self
-            self.bannerView1.load(GADRequest())
-            self.bannerView1.delegate = self
-        } else {
-            self.bannerView.isHidden = true
-        }
+        // Top banner & Google Ad fallback are rendered in Section 0 (matching Android FragmentMainActivity)
+        // so the legacy bottom 320x50 bar stays hidden to avoid duplicate/misplaced test banners.
+        self.bannerView.isHidden = true
     }
     private func configaNavigationBarUI(){
         worldwideView.backgroundColor = UIColor(named: "lineviewColor")
@@ -309,12 +312,14 @@ class HomeViewController: UIViewController, customLocationDelegate, FilterDelega
         
         let pageObj = FilterViewController()
         pageObj.IsFromHome = true
+        pageObj.filterDelegate = self
         self.navigationController?.pushViewController(pageObj, animated: true)
         
     }
     @objc func refreshAct() {
         self.offset = 0
         self.isFound = true
+        self.nativeAdsByRow.removeAll()
         if self.filterArray.count > 0 {
             self.search_type = ""
         }
@@ -385,21 +390,34 @@ class HomeViewController: UIViewController, customLocationDelegate, FilterDelega
     }
     
     func fetchBanners() {
-        let lat = FILTER_DATA.lat == "" ? "0" : FILTER_DATA.lat
-        let lon = FILTER_DATA.long == "" ? "0" : FILTER_DATA.long
+        let lat = (FILTER_DATA.lat ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let lon = (FILTER_DATA.long ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let location = (FILTER_DATA.location ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let city = (FILTER_DATA.city ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let userId = UserDefaultModule.shared.getUserData()?.user_id ?? ""
-        
-        self.viewModel.getBanners(lat: lat!, lon: lon!, user_id: userId, location: FILTER_DATA.location ?? "", city: FILTER_DATA.city ?? "", onSuccess: { (banners, status) in
-            self.localBannerData = banners
-            self.isBannerEnabled = (status == "enable")
-            
-            DispatchQueue.main.async {
-                self.collectionView.reloadSections(IndexSet(integer: 0))
-                self.loadBannerAddOns()
+
+        bannerRequestSequence += 1
+        let requestId = bannerRequestSequence
+
+        self.viewModel.getBanners(
+            lat: lat.isEmpty ? "0" : lat,
+            lon: lon.isEmpty ? "0" : lon,
+            user_id: userId,
+            location: location,
+            city: city.isEmpty ? location : city,
+            onSuccess: { [weak self] (banners, status) in
+                guard let self = self, requestId == self.bannerRequestSequence else { return }
+                self.localBannerData = banners
+                self.isBannerEnabled = ((ADMIN_VIEW_MODEL.adminModel?.result.paidBanner ?? "").lowercased() == "enable") || (status.lowercased() == "enable")
+                DispatchQueue.main.async {
+                    self.collectionView.reloadSections(IndexSet(integer: 0))
+                    self.loadBannerAddOns()
+                }
+            },
+            onFailure: { (error) in
+                print("Banner fetch error: \(error)")
             }
-        }) { (error) in
-            print("Banner fetch error: \(error)")
-        }
+        )
     }
     func loadData() {
         if !indicatorView.isAnimating {
@@ -533,13 +551,13 @@ class HomeViewController: UIViewController, customLocationDelegate, FilterDelega
         timer = nil
     }
     @objc func timerAct() {
-        
         if let cell = self.collectionView.cellForItem(at: IndexPath(item: 0, section: 0)) as? HomeHeaderCollectionViewCell {
+            guard cell.bannerData.count > 1 else { return }
             cell.itemCount += 1
-            if cell.bannerData.count > 0 && cell.pageControll.currentPage < (cell.bannerData.count - 1) {
+            if cell.pageControll.currentPage < (cell.bannerData.count - 1) {
                 cell.pageControll.currentPage += 1
                 cell.collectionView.layoutIfNeeded()
-                cell.collectionView.setContentOffset(CGPoint.init(x: cell.pageControll.currentPage * Int(self.view.frame.size.width), y: 0), animated: true)
+                cell.collectionView.setContentOffset(CGPoint(x: cell.pageControll.currentPage * Int(cell.collectionView.bounds.width), y: 0), animated: true)
             } else {
                 cell.pageControll.currentPage = 0
                 cell.collectionView.scrollToItem(at: IndexPath(item: 0, section: 0), at: .left, animated: true)
@@ -583,15 +601,16 @@ extension HomeViewController: UICollectionViewDelegate, UICollectionViewDataSour
     func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
         if collectionView == self.collectionView {
             if self.noItemStackView.isHidden {
-                if section == 0 || section == 1 {
-                    if self.activeTopBanners.count > 0 && section == 0 {
+                if section == 0 {
+                    if self.shouldShowTopBannerCarousel || self.shouldShowTopNativeAd {
                         return 1
                     }
-                    else if (ADMIN_VIEW_MODEL.adminModel?.result.category.count ?? 0) > 0 && section == 1{
+                } else if section == 1 {
+                    if (ADMIN_VIEW_MODEL.adminModel?.result.category.count ?? 0) > 0 {
                         return 1
                     }
                 } else {
-                    return isAdSenseEnabled ? (self.itemModel.count + (self.itemModel.count / 8)) : self.itemModel.count
+                    return shouldShowInlineFeedAds ? (self.itemModel.count + (self.itemModel.count / 8)) : self.itemModel.count
                 }
             }
             return 0
@@ -616,13 +635,21 @@ extension HomeViewController: UICollectionViewDelegate, UICollectionViewDataSour
     func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
         if collectionView == self.collectionView {
             if indexPath.section == 0 {
-                let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "HomeHeaderCollectionViewCell", for: indexPath) as! HomeHeaderCollectionViewCell
-                let topBanners = self.activeTopBanners
-                if topBanners.count > 0 {
-                    cell.loadData(topBanners)
+                if self.shouldShowTopBannerCarousel {
+                    let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "HomeHeaderCollectionViewCell", for: indexPath) as! HomeHeaderCollectionViewCell
+                    cell.loadData(self.activeTopBanners)
                     cell.homeVC = self
-                 }
-                return cell
+                    return cell
+                }
+                let adCell = collectionView.dequeueReusableCell(withReuseIdentifier: "FeedBannerCollectionViewCell", for: indexPath) as! FeedBannerCollectionViewCell
+                adCell.configure(
+                    rootViewController: self,
+                    adUnitID: self.activeNativeAdUnitID,
+                    cachedAd: self.nativeAdsByRow[-1]
+                ) { [weak self] loadedAd in
+                    self?.nativeAdsByRow[-1] = loadedAd
+                }
+                return adCell
              }
             else if indexPath.section == 1 {
                 let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "HomeCatogoryCollectionViewCell", for: indexPath) as! HomeCatogoryCollectionViewCell
@@ -633,7 +660,14 @@ extension HomeViewController: UICollectionViewDelegate, UICollectionViewDataSour
             else {
                 if isFeedAdRow(indexPath.row) {
                     let adCell = collectionView.dequeueReusableCell(withReuseIdentifier: "FeedBannerCollectionViewCell", for: indexPath) as! FeedBannerCollectionViewCell
-                    adCell.configure(rootViewController: self, adUnitID: BANNNER_ID)
+                    let rowKey = indexPath.row
+                    adCell.configure(
+                        rootViewController: self,
+                        adUnitID: self.activeNativeAdUnitID,
+                        cachedAd: self.nativeAdsByRow[rowKey]
+                    ) { [weak self] loadedAd in
+                        self?.nativeAdsByRow[rowKey] = loadedAd
+                    }
                     return adCell
                 }
                 let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "ImageCollectionViewCell", for: indexPath) as! ImageCollectionViewCell
@@ -812,17 +846,23 @@ extension HomeViewController: UICollectionViewDelegate, UICollectionViewDataSour
             var widthMode = (self.collectionView.frame.width/2 - 15)
             var heightMode = CGFloat(255)
             if indexPath.section == 0 || indexPath.section == 1 {
-                widthMode = self.collectionView.frame.width
                 if indexPath.section == 0 {
-                    heightMode = 250
+                    if self.shouldShowTopBannerCarousel {
+                        widthMode = self.collectionView.frame.width
+                        heightMode = 250
+                    } else {
+                        widthMode = max(0, self.collectionView.frame.width - 20)
+                        heightMode = 290
+                    }
                 }
                 else {
+                    widthMode = self.collectionView.frame.width
                     heightMode = 90
                 }
             }
             else if isFeedAdRow(indexPath.row) {
-                widthMode = self.collectionView.frame.width - 20
-                heightMode = 60
+                widthMode = max(0, self.collectionView.frame.width - 20)
+                heightMode = 290
             }
             else {
                 heightMode = 255
@@ -1057,41 +1097,271 @@ extension HomeViewController: GADBannerViewDelegate{
     
  }
 
-/// Collection cell wrapper for inline Google AdSense banners rendered after every 8 product items.
-final class FeedBannerCollectionViewCell: UICollectionViewCell {
-    private var bannerView: GADBannerView?
+/// Collection cell wrapper for inline Google AdMob Native Ad cards matching the original Fasak layout, shown after every 8 product items.
+final class FeedBannerCollectionViewCell: UICollectionViewCell, GADNativeAdLoaderDelegate {
+    private let nativeAdView = GADNativeAdView()
+    private let adChoicesView = GADAdChoicesView()
+    private let mediaView = GADMediaView()
+    private let iconImageView = UIImageView()
+    private let headlineLabel = UILabel()
+    private let adBadgeLabel = UILabel()
+    private let advertiserLabel = UILabel()
+    private let ctaButton = UIButton(type: .system)
+    private let placeholderLabel = UILabel()
+
+    private var adLoader: GADAdLoader?
+    private weak var hostViewController: UIViewController?
     private var loadedUnitID: String = ""
+    private var hasRetriedWithTestID = false
+    private var onAdLoaded: ((GADNativeAd) -> Void)?
+    private var isLoading = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        contentView.backgroundColor = .white
-        contentView.layer.borderColor = UIColor.lightGray.cgColor
-        contentView.layer.borderWidth = 1
-        contentView.layer.cornerRadius = 4
-        contentView.clipsToBounds = true
+        setupLayout()
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func configure(rootViewController: UIViewController, adUnitID: String) {
+    private func setupLayout() {
+        contentView.backgroundColor = .clear
+
+        // Clean white card matching old Fasak Native Ad layout
+        nativeAdView.translatesAutoresizingMaskIntoConstraints = false
+        nativeAdView.backgroundColor = .white
+        nativeAdView.layer.cornerRadius = 2
+        nativeAdView.clipsToBounds = true
+        contentView.addSubview(nativeAdView)
+
+        // Top-left gold/amber "Ad" badge
+        adBadgeLabel.translatesAutoresizingMaskIntoConstraints = false
+        adBadgeLabel.text = "Ad"
+        adBadgeLabel.font = UIFont.systemFont(ofSize: 11, weight: .bold)
+        adBadgeLabel.textColor = .white
+        adBadgeLabel.backgroundColor = UIColor(red: 0.96, green: 0.72, blue: 0.16, alpha: 1.0) // #F5B829
+        adBadgeLabel.textAlignment = .center
+        adBadgeLabel.layer.cornerRadius = 2
+        adBadgeLabel.clipsToBounds = true
+        nativeAdView.addSubview(adBadgeLabel)
+
+        // Top-right AdChoices icon
+        adChoicesView.translatesAutoresizingMaskIntoConstraints = false
+        nativeAdView.addSubview(adChoicesView)
+
+        // Center hero media view
+        mediaView.translatesAutoresizingMaskIntoConstraints = false
+        mediaView.backgroundColor = UIColor(white: 0.96, alpha: 1.0)
+        mediaView.contentMode = .scaleAspectFill
+        mediaView.clipsToBounds = true
+        nativeAdView.addSubview(mediaView)
+
+        // Loading placeholder text
+        placeholderLabel.translatesAutoresizingMaskIntoConstraints = false
+        placeholderLabel.text = "Loading Ad..."
+        placeholderLabel.textColor = UIColor(white: 0.55, alpha: 1.0)
+        placeholderLabel.font = UIFont.systemFont(ofSize: 13, weight: .medium)
+        placeholderLabel.textAlignment = .center
+        mediaView.addSubview(placeholderLabel)
+
+        // Bottom-left square app icon
+        iconImageView.translatesAutoresizingMaskIntoConstraints = false
+        iconImageView.contentMode = .scaleAspectFit
+        iconImageView.layer.cornerRadius = 6
+        iconImageView.clipsToBounds = true
+        nativeAdView.addSubview(iconImageView)
+
+        // Headline beside icon
+        headlineLabel.translatesAutoresizingMaskIntoConstraints = false
+        headlineLabel.font = UIFont.systemFont(ofSize: 16, weight: .regular)
+        headlineLabel.textColor = UIColor(red: 0.13, green: 0.13, blue: 0.13, alpha: 1.0)
+        headlineLabel.numberOfLines = 1
+        headlineLabel.lineBreakMode = .byTruncatingTail
+        nativeAdView.addSubview(headlineLabel)
+
+        // Subtle secondary advertiser/rating text beneath headline
+        advertiserLabel.translatesAutoresizingMaskIntoConstraints = false
+        advertiserLabel.font = UIFont.systemFont(ofSize: 12, weight: .regular)
+        advertiserLabel.textColor = UIColor(red: 0.50, green: 0.50, blue: 0.50, alpha: 1.0)
+        advertiserLabel.numberOfLines = 1
+        nativeAdView.addSubview(advertiserLabel)
+
+        // Bottom-right clean blue text CTA button (no solid bar)
+        ctaButton.translatesAutoresizingMaskIntoConstraints = false
+        ctaButton.backgroundColor = .clear
+        ctaButton.setTitleColor(UIColor(red: 0.0, green: 0.478, blue: 1.0, alpha: 1.0), for: .normal)
+        ctaButton.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .medium)
+        ctaButton.titleLabel?.numberOfLines = 1
+        ctaButton.titleLabel?.adjustsFontSizeToFitWidth = true
+        ctaButton.titleLabel?.minimumScaleFactor = 0.75
+        ctaButton.contentHorizontalAlignment = .right
+        ctaButton.setContentHuggingPriority(.required, for: .horizontal)
+        ctaButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        ctaButton.isUserInteractionEnabled = false // GADNativeAdView handles clicks
+        nativeAdView.addSubview(ctaButton)
+
+        // Bind GADNativeAdView outlets (set adChoicesView before nativeAd)
+        nativeAdView.adChoicesView = adChoicesView
+        nativeAdView.mediaView = mediaView
+        nativeAdView.iconView = iconImageView
+        nativeAdView.headlineView = headlineLabel
+        nativeAdView.advertiserView = advertiserLabel
+        nativeAdView.callToActionView = ctaButton
+
+        NSLayoutConstraint.activate([
+            nativeAdView.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 8),
+            nativeAdView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -8),
+            nativeAdView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            nativeAdView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+
+            adBadgeLabel.topAnchor.constraint(equalTo: nativeAdView.topAnchor, constant: 6),
+            adBadgeLabel.leadingAnchor.constraint(equalTo: nativeAdView.leadingAnchor, constant: 8),
+            adBadgeLabel.widthAnchor.constraint(equalToConstant: 24),
+            adBadgeLabel.heightAnchor.constraint(equalToConstant: 16),
+
+            adChoicesView.centerYAnchor.constraint(equalTo: adBadgeLabel.centerYAnchor),
+            adChoicesView.trailingAnchor.constraint(equalTo: nativeAdView.trailingAnchor, constant: -8),
+            adChoicesView.widthAnchor.constraint(equalToConstant: 20),
+            adChoicesView.heightAnchor.constraint(equalToConstant: 20),
+
+            mediaView.topAnchor.constraint(equalTo: adBadgeLabel.bottomAnchor, constant: 6),
+            mediaView.leadingAnchor.constraint(equalTo: nativeAdView.leadingAnchor, constant: 8),
+            mediaView.trailingAnchor.constraint(equalTo: nativeAdView.trailingAnchor, constant: -8),
+            mediaView.heightAnchor.constraint(equalToConstant: 168),
+
+            placeholderLabel.centerXAnchor.constraint(equalTo: mediaView.centerXAnchor),
+            placeholderLabel.centerYAnchor.constraint(equalTo: mediaView.centerYAnchor),
+
+            iconImageView.topAnchor.constraint(equalTo: mediaView.bottomAnchor, constant: 10),
+            iconImageView.leadingAnchor.constraint(equalTo: nativeAdView.leadingAnchor, constant: 8),
+            iconImageView.widthAnchor.constraint(equalToConstant: 56),
+            iconImageView.heightAnchor.constraint(equalToConstant: 56),
+            iconImageView.bottomAnchor.constraint(lessThanOrEqualTo: nativeAdView.bottomAnchor, constant: -10),
+
+            headlineLabel.topAnchor.constraint(equalTo: iconImageView.topAnchor, constant: 4),
+            headlineLabel.leadingAnchor.constraint(equalTo: iconImageView.trailingAnchor, constant: 10),
+            headlineLabel.trailingAnchor.constraint(lessThanOrEqualTo: ctaButton.leadingAnchor, constant: -8),
+
+            advertiserLabel.topAnchor.constraint(equalTo: headlineLabel.bottomAnchor, constant: 4),
+            advertiserLabel.leadingAnchor.constraint(equalTo: headlineLabel.leadingAnchor),
+            advertiserLabel.trailingAnchor.constraint(lessThanOrEqualTo: ctaButton.leadingAnchor, constant: -8),
+
+            ctaButton.topAnchor.constraint(equalTo: iconImageView.topAnchor, constant: 2),
+            ctaButton.trailingAnchor.constraint(equalTo: nativeAdView.trailingAnchor, constant: -10),
+            ctaButton.widthAnchor.constraint(lessThanOrEqualToConstant: 130),
+            ctaButton.heightAnchor.constraint(equalToConstant: 32)
+        ])
+    }
+
+    func configure(
+        rootViewController: UIViewController,
+        adUnitID: String,
+        cachedAd: GADNativeAd?,
+        onLoaded: @escaping (GADNativeAd) -> Void
+    ) {
+        self.onAdLoaded = onLoaded
+        if let cachedAd = cachedAd {
+            apply(nativeAd: cachedAd)
+            return
+        }
         guard !adUnitID.isEmpty else { return }
-        if bannerView == nil || loadedUnitID != adUnitID {
-            bannerView?.removeFromSuperview()
-            let banner = GADBannerView(adSize: GADAdSizeBanner)
-            banner.translatesAutoresizingMaskIntoConstraints = false
-            banner.adUnitID = adUnitID
-            banner.rootViewController = rootViewController
-            contentView.addSubview(banner)
-            NSLayoutConstraint.activate([
-                banner.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
-                banner.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
-                banner.widthAnchor.constraint(lessThanOrEqualTo: contentView.widthAnchor)
-            ])
-            banner.load(GADRequest())
-            bannerView = banner
-            loadedUnitID = adUnitID
+        if isLoading && loadedUnitID == adUnitID {
+            return
+        }
+
+        // Clear stale content while fetching
+        placeholderLabel.text = "Loading Ad..."
+        placeholderLabel.isHidden = false
+        headlineLabel.text = ""
+        advertiserLabel.text = ""
+        advertiserLabel.isHidden = true
+        iconImageView.image = nil
+        ctaButton.isHidden = true
+        adBadgeLabel.isHidden = false
+
+        isLoading = true
+        hostViewController = rootViewController
+        loadedUnitID = adUnitID
+        hasRetriedWithTestID = (adUnitID == "ca-app-pub-3940256099942544/3986624511")
+        let loader = GADAdLoader(
+            adUnitID: adUnitID,
+            rootViewController: rootViewController,
+            adTypes: [.native],
+            options: nil
+        )
+        loader.delegate = self
+        adLoader = loader
+        loader.load(GADRequest())
+    }
+
+    private func apply(nativeAd: GADNativeAd) {
+        placeholderLabel.isHidden = true
+        headlineLabel.text = nativeAd.headline
+
+        if let iconImage = nativeAd.icon?.image {
+            iconImageView.image = iconImage
+            iconImageView.isHidden = false
+        } else {
+            iconImageView.image = nil
+            iconImageView.isHidden = true
+        }
+
+        var secondaryParts = [String]()
+        if let rating = nativeAd.starRating?.doubleValue, rating > 0 {
+            secondaryParts.append(String(format: "★ %.1f", rating))
+        }
+        if let advertiser = nativeAd.advertiser, !advertiser.isEmpty {
+            secondaryParts.append(advertiser)
+        } else if let store = nativeAd.store, !store.isEmpty {
+            secondaryParts.append(store)
+        }
+        advertiserLabel.text = secondaryParts.joined(separator: "  ")
+        advertiserLabel.isHidden = secondaryParts.isEmpty
+
+        if let cta = nativeAd.callToAction, !cta.isEmpty {
+            ctaButton.setTitle(cta, for: .normal)
+            ctaButton.isHidden = false
+        } else {
+            ctaButton.isHidden = true
+        }
+
+        mediaView.mediaContent = nativeAd.mediaContent
+        nativeAdView.nativeAd = nativeAd
+    }
+
+    func adLoader(_ adLoader: GADAdLoader, didReceive nativeAd: GADNativeAd) {
+        isLoading = false
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.apply(nativeAd: nativeAd)
+            self.onAdLoaded?(nativeAd)
+        }
+    }
+
+    func adLoader(_ adLoader: GADAdLoader, didFailToReceiveAdWithError error: Error) {
+        isLoading = false
+        print("Feed native ad failed to load (\(loadedUnitID)): \(error.localizedDescription)")
+        #if DEBUG
+        let testNativeID = "ca-app-pub-3940256099942544/3986624511"
+        if !hasRetriedWithTestID && loadedUnitID != testNativeID, let host = hostViewController {
+            hasRetriedWithTestID = true
+            isLoading = true
+            loadedUnitID = testNativeID
+            let fallbackLoader = GADAdLoader(
+                adUnitID: testNativeID,
+                rootViewController: host,
+                adTypes: [.native],
+                options: nil
+            )
+            fallbackLoader.delegate = self
+            self.adLoader = fallbackLoader
+            fallbackLoader.load(GADRequest())
+            return
+        }
+        #endif
+        DispatchQueue.main.async { [weak self] in
+            self?.placeholderLabel.text = "Ad unavailable"
         }
     }
 }
