@@ -1403,17 +1403,11 @@ extension ItemDetailsViewController: WKYTPlayerViewDelegate {
 
 extension ItemDetailsViewController: GADBannerViewDelegate{
     //banner view delegate
-    func adViewDidReceiveAd(_ bannerView: GADBannerView) {
-//        bannerView.isHidden = false
-//        bannerViews.isHidden = false
-//        UIView.animate(withDuration: 1, animations: {
-//            self.bannerViews.isHidden = false
-//        })
+    func bannerViewDidReceiveAd(_ bannerView: GADBannerView) {
+        bannerView.isHidden = false
     }
 
     func bannerView(_ bannerView: GADBannerView, didFailToReceiveAdWithError error: Error) {
-//        self.bannerViews.isHidden = true
-//        bannerView.isHidden = true
         print("BANNER ERROR \(error.localizedDescription)")
     }
 }

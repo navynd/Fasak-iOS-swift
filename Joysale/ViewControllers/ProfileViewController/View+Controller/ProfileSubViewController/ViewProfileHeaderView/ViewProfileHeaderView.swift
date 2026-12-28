@@ -132,7 +132,7 @@ class ViewProfileHeaderView: UIView {
             navStack.addArrangedSubview(rightActionsStack)
         }
 
-        // 4. Remaining Free Post / Remaining Paid Post bar at bottom of header (own profile only)
+        // 4. Remaining Free Post / Remaining Paid Post inset card at bottom of header (own profile only)
         guard self.postCountBar.superview == nil else { return }
         self.postCountBar.backgroundColor = UIColor(named: "AppThemeColor")
         self.postCountBar.translatesAutoresizingMaskIntoConstraints = false
@@ -141,43 +141,48 @@ class ViewProfileHeaderView: UIView {
         self.wholeHeaderView.addSubview(self.postCountBar)
 
         let freeTitle = UILabel()
-        freeTitle.text = (getLanguage["remaining_free_post"] ?? "Remaining Free Post") + "  "
+        freeTitle.text = (getLanguage["remaining_free_post"] ?? "Remaining Free Post").uppercased()
         freeTitle.font = UIFont(name: APP_FONT_REGULAR, size: 12)
         freeTitle.textColor = .white
+        freeTitle.textAlignment = .center
         freeTitle.adjustsFontSizeToFitWidth = true
-        freeTitle.minimumScaleFactor = 0.8
+        freeTitle.minimumScaleFactor = 0.75
 
         self.freePostCountLabel.text = "0"
-        self.freePostCountLabel.font = UIFont(name: APP_FONT_BOLD, size: 12)
+        self.freePostCountLabel.font = UIFont(name: APP_FONT_REGULAR, size: 13)
         self.freePostCountLabel.textColor = .white
+        self.freePostCountLabel.textAlignment = .center
 
         let freeStack = UIStackView(arrangedSubviews: [freeTitle, self.freePostCountLabel])
-        freeStack.axis = .horizontal
+        freeStack.axis = .vertical
         freeStack.alignment = .center
         freeStack.distribution = .fill
-        freeStack.spacing = 2
+        freeStack.spacing = 6
 
         let paidTitle = UILabel()
-        paidTitle.text = (getLanguage["remaining_paid_post"] ?? "Remaining Paid Post") + "  "
+        paidTitle.text = (getLanguage["remaining_paid_post"] ?? "Remaining Paid Post").uppercased()
         paidTitle.font = UIFont(name: APP_FONT_REGULAR, size: 12)
         paidTitle.textColor = .white
+        paidTitle.textAlignment = .center
         paidTitle.adjustsFontSizeToFitWidth = true
-        paidTitle.minimumScaleFactor = 0.8
+        paidTitle.minimumScaleFactor = 0.75
 
         self.paidPostCountLabel.text = "0"
-        self.paidPostCountLabel.font = UIFont(name: APP_FONT_BOLD, size: 12)
+        self.paidPostCountLabel.font = UIFont(name: APP_FONT_REGULAR, size: 13)
         self.paidPostCountLabel.textColor = .white
+        self.paidPostCountLabel.textAlignment = .center
 
         let paidStack = UIStackView(arrangedSubviews: [paidTitle, self.paidPostCountLabel])
-        paidStack.axis = .horizontal
+        paidStack.axis = .vertical
         paidStack.alignment = .center
         paidStack.distribution = .fill
-        paidStack.spacing = 2
+        paidStack.spacing = 6
 
         let rowStack = UIStackView(arrangedSubviews: [freeStack, paidStack])
         rowStack.axis = .horizontal
         rowStack.alignment = .center
-        rowStack.distribution = .equalSpacing
+        rowStack.distribution = .fillEqually
+        rowStack.spacing = 8
         rowStack.translatesAutoresizingMaskIntoConstraints = false
         self.postCountBar.addSubview(rowStack)
 
@@ -194,13 +199,13 @@ class ViewProfileHeaderView: UIView {
         self.postCountBarHeightConstraint = barHeight
 
         NSLayoutConstraint.activate([
-            self.postCountBar.leadingAnchor.constraint(equalTo: self.wholeHeaderView.leadingAnchor),
-            self.postCountBar.trailingAnchor.constraint(equalTo: self.wholeHeaderView.trailingAnchor),
-            self.postCountBar.bottomAnchor.constraint(equalTo: self.wholeHeaderView.bottomAnchor),
+            self.postCountBar.leadingAnchor.constraint(equalTo: self.wholeHeaderView.leadingAnchor, constant: 24),
+            self.postCountBar.trailingAnchor.constraint(equalTo: self.wholeHeaderView.trailingAnchor, constant: -24),
+            self.postCountBar.bottomAnchor.constraint(equalTo: self.wholeHeaderView.bottomAnchor, constant: -4),
             barHeight,
 
-            rowStack.leadingAnchor.constraint(equalTo: self.postCountBar.leadingAnchor, constant: 16),
-            rowStack.trailingAnchor.constraint(equalTo: self.postCountBar.trailingAnchor, constant: -16),
+            rowStack.leadingAnchor.constraint(equalTo: self.postCountBar.leadingAnchor, constant: 8),
+            rowStack.trailingAnchor.constraint(equalTo: self.postCountBar.trailingAnchor, constant: -8),
             rowStack.centerYAnchor.constraint(equalTo: self.postCountBar.centerYAnchor),
 
             self.wholeStackView.bottomAnchor.constraint(equalTo: self.postCountBar.topAnchor, constant: -8)
@@ -232,7 +237,7 @@ class ViewProfileHeaderView: UIView {
         self.isOwnProfileHeader = isOwnProfile
         self.optionsButton.isHidden = !(isOwnProfile && showOptionsMenu)
         self.postCountBar.isHidden = !isOwnProfile
-        self.postCountBarHeightConstraint?.constant = isOwnProfile ? 36 : 0
+        self.postCountBarHeightConstraint?.constant = isOwnProfile ? 56 : 0
     }
 
     func updateView(val: CGFloat) {
@@ -274,7 +279,7 @@ class ViewProfileHeaderView: UIView {
         self.navUserNameLabel.text = profileData.userName
         self.navFirstNameLabel.text = profileData.fullName
         self.handleLabel.text = profileData.userName
-        self.handleLabel.isHidden = BUYNOW_MODEL_FLAG || (profileData.userName ?? "").isEmpty
+        self.handleLabel.isHidden = true
         self.wholeRatingView.isHidden = !BUYNOW_MODEL_FLAG
         self.ratingView.rating = Double(profileData.rating ?? "0") ?? Double(0)
         self.ratingLabel.text = "(\(profileData.ratingUserCount ?? "0"))"
@@ -306,16 +311,7 @@ class ViewProfileHeaderView: UIView {
         let mobile = (profileData.mobileNo ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         self.currentMobileNumber = mobile
         if isOwnProfile {
-            if !mobile.isEmpty {
-                self.phoneButton.isHidden = false
-                self.phoneButton.setTitle(mobile, for: .normal)
-                self.phoneButton.setTitleColor(UIColor(named: "AppRedcolur") ?? .systemRed, for: .normal)
-                self.phoneButton.backgroundColor = .clear
-                self.phoneButton.isUserInteractionEnabled = false
-            }
-            else {
-                self.phoneButton.isHidden = true
-            }
+            self.phoneButton.isHidden = true
         }
         else if !loggedInId.isEmpty && (profileData.showMobileNo == true) && !mobile.isEmpty {
             self.phoneButton.isHidden = false

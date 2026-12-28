@@ -39,7 +39,8 @@ class ListAndLikeViewController: UIViewController {
         self.noItemStackView.isHidden = true
         self.noItemTitleLabel.config(color: UIColor(named: "AppTextColor"), font: UIFont(name: APP_FONT_BOLD, size: 15), align: .center, text: "sorry")
         self.noItemDesLabel.config(color: UIColor(named: "SecondaryTextColor"), font: UIFont(name: APP_FONT_BOLD, size: 14), align: .center, text: "noItem")
-        self.collectionView.register(UINib(nibName: "ExchangeCollectionViewCell", bundle: nil), forCellWithReuseIdentifier: "ExchangeCollectionViewCell")
+        self.collectionView.register(UINib(nibName: "ImageCollectionViewCell", bundle: nil), forCellWithReuseIdentifier: "ImageCollectionViewCell")
+        self.collectionView.backgroundColor = UIColor(named: "BackGroundColor")
         if #available(iOS 10.0, *) {
             self.collectionView.refreshControl = refreshControl
         } else {
@@ -135,12 +136,19 @@ extension ListAndLikeViewController: UICollectionViewDelegate, UICollectionViewD
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, insetForSectionAt section: Int) -> UIEdgeInsets {
         return UIEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
     }
+    func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, minimumInteritemSpacingForSectionAt section: Int) -> CGFloat {
+        return 8
+    }
+    func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, minimumLineSpacingForSectionAt section: Int) -> CGFloat {
+        return 8
+    }
     func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
-        let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "ExchangeCollectionViewCell", for: indexPath) as! ExchangeCollectionViewCell
-        if self.view.tag == 0 && self.itemModel.count > indexPath.row{
-            cell.loadListLikeData(self.itemModel[indexPath.row])
-            cell.buttonStackView.isHidden = false
-            cell.contentView.cornerViewMiniumRadius()
+        let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "ImageCollectionViewCell", for: indexPath) as! ImageCollectionViewCell
+        if self.view.tag == 0 && self.itemModel.count > indexPath.row {
+            let item = self.itemModel[indexPath.row]
+            cell.loadData(item, at: indexPath.row)
+            cell.dateButton.isHidden = true
+            cell.likeButton.isHidden = true
             if indexPath.row == (self.itemModel.count - 1) && self.isFound && self.itemModel.count >= 20 {
                 self.offset = self.itemModel.count
                 self.bottomLoader.startAnimating()
@@ -148,9 +156,9 @@ extension ListAndLikeViewController: UICollectionViewDelegate, UICollectionViewD
             }
         }
         else if self.likedModel.count > indexPath.row {
-            cell.loadListLikeData(self.likedModel[indexPath.row])
-            cell.buttonStackView.isHidden = false
-            cell.contentView.cornerViewMiniumRadius()
+            let item = self.likedModel[indexPath.row]
+            cell.loadData(item, at: indexPath.row)
+            cell.dateButton.isHidden = true
             if indexPath.row == (self.likedModel.count - 1) && self.isFound && self.likedModel.count >= 20 {
                 self.offset = self.likedModel.count
                 self.bottomLoader.startAnimating()
@@ -161,8 +169,8 @@ extension ListAndLikeViewController: UICollectionViewDelegate, UICollectionViewD
         return cell
     }
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
-        let widthMode = (self.collectionView.frame.width/2 - 12)
-        let heightMode = (self.collectionView.frame.width/2 - 12)
+        let widthMode = floor((self.collectionView.frame.width - 24) / 2)
+        let heightMode = widthMode + 96
         return CGSize(width: widthMode, height: heightMode)
     }
     

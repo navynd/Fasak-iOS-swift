@@ -214,3 +214,7 @@ let GET_INVOICE_NUMBER_URL = "get_invoicenumber"
 let VERIFYKIT_URL = "verifykit"
 let PHONE_LOGIN_URL = "phonelogin"
 let CHECK_MOBILE_URL = "checkmobile"
+
+#if !DEBUG
+func print(_ items: Any..., separator: String = " ", terminator: String = "\n") {}
+#endif

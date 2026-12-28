@@ -113,8 +113,7 @@ class InsightViewController: UIViewController {
         var dateArray = [String]()
         var minAxis: Double = 0
         var maxAxis: Double = 0
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSZ"
+        let formatter = Utility.cachedDateFormatter(format: "yyyy-MM-dd'T'HH:mm:ss.SSSZ", localeIdentifier: "en_US_POSIX")
         var dateFormat = "MMM dd"
         if selectedTag == 0 {
             self.viewModelArray = self.viewModel.insightsModel?.viewsByWeek ?? [ViewsByYearModel]()
@@ -128,7 +127,7 @@ class InsightViewController: UIViewController {
             self.viewModelArray = self.viewModel.insightsModel?.viewsByYear ?? [ViewsByYearModel]()
             dateFormat = "yyyy"
         }
-        let formatter1 = DateFormatter()
+        let formatter1 = Utility.cachedDateFormatter(format: dateFormat)
         for (i, value) in self.viewModelArray.enumerated() {
             let dataEntry = ChartDataEntry(x: Double(i), y: Double(value.views) ?? 0)
             if minAxis > (Double(value.views) ?? 0) {
@@ -139,7 +138,6 @@ class InsightViewController: UIViewController {
             }
             dataEntries.append(dataEntry)
             if let date = formatter.date(from: (value.duration ?? "")) {
-                formatter1.dateFormat = dateFormat
                 let dateAsString = formatter1.string(from: date)
                 dateArray.append(dateAsString)
             }

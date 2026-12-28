@@ -88,7 +88,7 @@ class ViewProfileViewController: MXSegmentedPagerController {
         segmentedPager.segmentedControl.selectedTextColor = (UIColor(named: "AppRedcolur") ?? .white)
         segmentedPager.segmentedControl.indicator.lineView.backgroundColor = (UIColor(named: "AppRedcolur") ?? .white)
         
-        let showOptionsMenu = BUYNOW_MODEL_FLAG || EXCHANGE_MODEL_FLAG || PROMOTION_FLAG
+        let showOptionsMenu = false
         headerView.translatesAutoresizingMaskIntoConstraints = false
         headerView.editButton.setImage(nil, for: .normal)
         headerView.configureProfileOwnership(isOwnProfile: self.isOwnProfile, showOptionsMenu: showOptionsMenu)
@@ -97,7 +97,7 @@ class ViewProfileViewController: MXSegmentedPagerController {
         }
         headerView.wholeRatingView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.ratingViewAct)))
         segmentedPager.parallaxHeader.view = headerView
-        segmentedPager.parallaxHeader.height = self.isOwnProfile ? 320 : 270
+        segmentedPager.parallaxHeader.height = self.isOwnProfile ? 310 : 255
         segmentedPager.bounces = false
         segmentedPager.parallaxHeader.mode = .fill
         self.headerView.backButton.addTarget(self, action: #selector(self.backButtonAct(_:)), for: .touchUpInside)

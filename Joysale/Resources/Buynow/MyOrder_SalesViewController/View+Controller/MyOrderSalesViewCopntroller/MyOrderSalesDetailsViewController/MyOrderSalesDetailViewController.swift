@@ -530,7 +530,7 @@ extension MyOrderSalesDetailViewController: UITableViewDelegate, UITableViewData
             let y = 300 - (scrollView.contentOffset.y + 300)
             let height = min(max(y, 0), 400)
             topViewHeightConst.constant = height
-            self.collectionView.reloadData()
+            self.collectionView.collectionViewLayout.invalidateLayout()
             if self.topViewHeightConst.constant < 10 {
                 self.collectionView.isHidden = true
                 self.topView.isHidden = true
