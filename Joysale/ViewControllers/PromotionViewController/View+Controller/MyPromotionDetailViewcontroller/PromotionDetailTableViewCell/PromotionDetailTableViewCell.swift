@@ -41,10 +41,14 @@ class PromotionDetailTableViewCell: UITableViewCell {
             self.itemLabel.isHidden = false
             self.itemLabel.text = promotionData.itemName
             self.paidStackView.isHidden = false
-            self.promotionLabel.textColor = UIColor(named: "NameColor")
+            let isPremiumAd = promotionData.promotionName.lowercased() == "ad"
+            self.promotionLabel.textColor = isPremiumAd
+                ? UIColor(red: 43.0/255.0, green: 194.0/255.0, blue: 72.0/255.0, alpha: 1.0)
+                : UIColor(named: "NameColor")
             self.promotionTitleLabel.text = (getLanguage["Promotion_type"] ?? "")
             self.lineView.isHidden = false
-            self.promotionLabel.text = getLanguage[promotionData.promotionName.lowercased()] ?? ""
+            let rawPromoTitle = getLanguage[promotionData.promotionName.lowercased()] ?? ""
+            self.promotionLabel.text = (isPremiumAd && (rawPromoTitle.isEmpty || rawPromoTitle.lowercased() == "ad")) ? "Premium Ad" : rawPromoTitle
             self.paidAmountTitleLabel.text = getLanguage["Paid_amount"] ?? ""
             self.paidAmountLabel.text = promotionData.formattedPaidAmount
 

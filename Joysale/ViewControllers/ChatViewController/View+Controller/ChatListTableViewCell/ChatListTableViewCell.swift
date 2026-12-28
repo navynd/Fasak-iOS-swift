@@ -42,13 +42,8 @@
          }
          self.userNameLabel.text = chatModel.userName
          self.ItemNameLabel.text = chatModel.item_name
-         let dateString = Utility.shared.timeStampWithDateFormat(timeStamp: "\(chatModel.messageTime ?? 0)", dateFormat: "EEE, dd MMM yy HH:mm:ss VVVV")
-         let dateFormatterGet = DateFormatter()
-         dateFormatterGet.dateFormat = "EEE, dd MMM yy HH:mm:ss VVVV"
-         let date = dateFormatterGet.date(from: dateString)
-         if let dateVal = date {
-             self.dateLabel.text = Date().offset(from: dateVal)
-         }
+         let dateVal = Date(timeIntervalSince1970: TimeInterval(chatModel.messageTime ?? 0))
+         self.dateLabel.text = Date().offset(from: dateVal)
          if chatModel.lastRepliedto == "0" || chatModel.lastRepliedto != "\(UserDefaultModule.shared.getUserData()?.user_id ?? "")" {
              self.messageLabel.textColor = UIColor(named: "AppTextColor")
              self.messageLabel.font = UIFont(name: APP_FONT_REGULAR, size: 15)

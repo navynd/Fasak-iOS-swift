@@ -190,6 +190,7 @@ extension InsightViewController: UITableViewDelegate, UITableViewDataSource {
     }
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: "InsightsTableViewCell") as! InsightsTableViewCell
+        cell.popularButton.removeTarget(self, action: #selector(self.promoteAct(_:)), for: .touchUpInside)
         cell.popularButton.addTarget(self, action: #selector(self.promoteAct(_:)), for: .touchUpInside)
         if let insight = self.viewModel.insightsModel, let itemDetails = self.itemData {
             cell.loadData(insight, itemDetails: itemDetails, index: indexPath)

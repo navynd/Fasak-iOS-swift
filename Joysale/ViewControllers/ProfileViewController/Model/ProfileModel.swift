@@ -15,6 +15,9 @@ class ProfileModel {
     
     var result : ProfileResultModel!
     var status : Bool!
+    var rawStatus : String = ""
+    var message : String = ""
+    var deletedUserId : String = ""
     
     init(fromJson json: JSON!){
         if json.isEmpty{
@@ -25,6 +28,9 @@ class ProfileModel {
             result = ProfileResultModel(fromJson: resultJson)
         }
         status = json["status"].boolValue
+        rawStatus = json["status"].stringValue.lowercased()
+        message = json["message"].stringValue
+        deletedUserId = json["deleteduserid"].stringValue
     }
     
 }

@@ -272,6 +272,7 @@
          let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "CameraCollectionViewCell", for: indexPath) as! CameraCollectionViewCell
          cell.selectedView.isHidden = true
          cell.cancelButton.tag = indexPath.row
+         cell.cancelButton.removeTarget(self, action: #selector(self.cancelButtonAct(_:)), for: .touchUpInside)
          cell.cancelButton.addTarget(self, action: #selector(self.cancelButtonAct(_:)), for: .touchUpInside)
          if indexPath.row < self.imageArray.count {
              cell.cancelButton.isHidden = false

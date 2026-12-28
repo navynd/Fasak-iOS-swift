@@ -42,6 +42,22 @@ class PromotionPageViewController: UIViewController {
     var invoiceNumber = ""
     var state = ""
     var gstTin = ""
+
+    private lazy var premiumPromoImage: UIImage? = {
+        if let gifURL = Bundle.main.url(forResource: "ios-premium-ad", withExtension: "gif"),
+           let data = try? Data(contentsOf: gifURL) {
+            return UIImage(data: data)
+        }
+        return UIImage(named: "ios-premium-ad")
+    }()
+
+    private lazy var urgentPromoImage: UIImage? = {
+        if let gifURL = Bundle.main.url(forResource: "ios-urgent-ad", withExtension: "gif"),
+           let data = try? Data(contentsOf: gifURL) {
+            return UIImage(data: data)
+        }
+        return UIImage(named: "ios-urgent-ad")
+    }()
     
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -519,15 +535,7 @@ extension PromotionPageViewController: UITableViewDelegate, UITableViewDataSourc
             
         case 3: // Image
             let imageView = UIImageView()
-            // Load GIF or static image
-            // Assuming "ios-premium-ad" exists in assets or bundle
-            if let gifURL = Bundle.main.url(forResource: "ios-premium-ad", withExtension: "gif"),
-               let data = try? Data(contentsOf: gifURL) {
-                // Use a GIF loader if available, otherwise static
-                 imageView.image = UIImage(data: data)
-            } else {
-                 imageView.image = UIImage(named: "ios-premium-ad")
-            }
+            imageView.image = self.premiumPromoImage
             imageView.contentMode = .scaleAspectFit
             cell.contentView.addSubview(imageView)
             imageView.translatesAutoresizingMaskIntoConstraints = false
@@ -577,13 +585,7 @@ extension PromotionPageViewController: UITableViewDelegate, UITableViewDataSourc
             
         case 2: // Image
              let imageView = UIImageView()
-             // Load GIF or static image
-             if let gifURL = Bundle.main.url(forResource: "ios-urgent-ad", withExtension: "gif"),
-                let data = try? Data(contentsOf: gifURL) {
-                  imageView.image = UIImage(data: data)
-             } else {
-                  imageView.image = UIImage(named: "ios-urgent-ad")
-             }
+             imageView.image = self.urgentPromoImage
              imageView.contentMode = .scaleAspectFit
              cell.contentView.addSubview(imageView)
              imageView.translatesAutoresizingMaskIntoConstraints = false

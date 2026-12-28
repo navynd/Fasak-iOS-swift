@@ -171,6 +171,7 @@ extension EditProfileViewController: UITableViewDelegate, UITableViewDataSource,
         if let profileData = self.profileData {
             cell.loadData(profileData, index: indexPath)
         }
+        cell.switchButton.removeTarget(self, action: #selector(self.switchControllAct(_:)), for: .valueChanged)
         cell.switchButton.addTarget(self, action: #selector(self.switchControllAct(_:)), for: .valueChanged)
         if indexPath.section == 2 && indexPath.row == 5 {
             if (self.profileData?.mobileNo ?? "") == "" {

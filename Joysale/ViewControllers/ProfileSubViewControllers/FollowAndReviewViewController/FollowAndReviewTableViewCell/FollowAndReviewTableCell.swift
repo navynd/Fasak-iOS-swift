@@ -34,6 +34,11 @@ class FollowAndReviewTableCell: UITableViewCell {
     }
     
     func configUI() {
+        self.selectionStyle = .none
+        self.backgroundColor = UIColor(named: "whitecolor") ?? .white
+        self.contentView.backgroundColor = UIColor(named: "whitecolor") ?? .white
+        self.clipsToBounds = true
+        self.contentView.clipsToBounds = true
         self.followButton.backgroundColor = UIColor(named: "AppThemeColor")
         self.followButton.cornerMiniumRadius()
         self.userImageView.cornerViewRadius()
@@ -45,6 +50,34 @@ class FollowAndReviewTableCell: UITableViewCell {
         self.reviewStackView.isHidden = true
         self.reviewView.isHidden = true
     }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        self.reviewStackView.isHidden = true
+        self.reviewView.isHidden = true
+        self.followButton.isHidden = true
+        self.followStatus = ""
+        self.userNameLabel.text = nil
+        self.descLabel.text = nil
+        self.titleLabel.text = nil
+        self.reviewDescLabel.text = nil
+        self.userImageView.image = nil
+    }
+
+    func applyFollowButtonStyle(isFollowing: Bool) {
+        if isFollowing {
+            self.followStatus = "follow"
+            self.followButton.setImage(#imageLiteral(resourceName: "Follow"), for: .normal)
+            self.followButton.backgroundColor = UIColor(named: "AppThemeColor")
+            self.followButton.tintColor = UIColor(named: "whitecolor")
+        }
+        else {
+            self.followStatus = "unfollow"
+            self.followButton.setImage(#imageLiteral(resourceName: "unFollow"), for: .normal)
+            self.followButton.backgroundColor = UIColor(named: "FollwerButtonColor")
+            self.followButton.tintColor = UIColor(named: "lightWhite")
+        }
+    }
     
     func loadData(_ followData: FollowerResultModel, follwedArray: [String]) {
         self.reviewStackView.isHidden = true
@@ -54,27 +87,19 @@ class FollowAndReviewTableCell: UITableViewCell {
         self.userNameLabel.text = followData.fullName
         self.userImageView.sd_setImage(with: URL(string: followData.userImage), placeholderImage: #imageLiteral(resourceName: "applogo") , completed: nil)
         self.descLabel.text = followData.userName
-        self.followButton.isHidden = false
-        if "\(followData.userId ?? 0)"  != (UserDefaultModule.shared.getUserData()?.user_id ?? "") {
-            if follwedArray.contains(where: {$0 == "\(followData.userId ?? 0)"}) {
-                self.followButton.setImage(#imageLiteral(resourceName: "Follow"), for: .normal)
-                self.followButton.backgroundColor = UIColor(named: "AppThemeColor")
-                self.followButton.tintColor = UIColor(named: "whitecolor")
-                self.followStatus = "follow"
-            }
-            else {
-                self.followStatus = "unfollow"
-                self.followButton.setImage(#imageLiteral(resourceName: "unFollow"), for: .normal)
-                self.followButton.backgroundColor = UIColor(named: "FollwerButtonColor")
-//                self.followButton.tintColor = UIColor(named: "lightWhite")
-            }
+        let targetUserId = "\(followData.userId ?? 0)"
+        if targetUserId != (UserDefaultModule.shared.getUserData()?.user_id ?? "") {
+            self.followButton.isHidden = false
+            self.applyFollowButtonStyle(isFollowing: follwedArray.contains(targetUserId))
         }
         else {
+            self.followStatus = ""
             self.followButton.isHidden = true
         }
     }
     
     func loadReviewData(_ reviewData: ReviewResultModel) {
+        self.followStatus = ""
         self.followButton.isHidden = true
         self.userNameLabel.text = reviewData.fullName
         self.reviewStackView.isHidden = false
@@ -88,15 +113,7 @@ class FollowAndReviewTableCell: UITableViewCell {
     }
     
     override func layoutSubviews() {
-        if self.followStatus == "follow" {
-            self.followButton.setImage(#imageLiteral(resourceName: "Follow"), for: .normal)
-            self.followButton.backgroundColor = UIColor(named: "AppThemeColor")
-            self.followButton.tintColor = UIColor(named: "whitecolor")
-        }
-        else {
-            self.followButton.setImage(#imageLiteral(resourceName: "unFollow"), for: .normal)
-            self.followButton.backgroundColor = UIColor(named: "FollwerButtonColor")
-            self.followButton.tintColor = UIColor(named: "lightWhite")
-        }
+        super.layoutSubviews()
+        self.userImageView.cornerViewRadius()
     }
 }

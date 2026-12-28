@@ -12,6 +12,25 @@ import UIKit
 
 class Utility {
     static let shared = Utility()
+    private static var formatterCache = [String: DateFormatter]()
+    private static let formatterLock = NSLock()
+
+    static func cachedDateFormatter(format: String, localeIdentifier: String? = nil) -> DateFormatter {
+        let key = "\(format)|\(localeIdentifier ?? "")"
+        formatterLock.lock()
+        defer { formatterLock.unlock() }
+        if let existing = formatterCache[key] {
+            return existing
+        }
+        let formatter = DateFormatter()
+        formatter.dateFormat = format
+        if let localeIdentifier = localeIdentifier {
+            formatter.locale = Locale(identifier: localeIdentifier)
+        }
+        formatterCache[key] = formatter
+        return formatter
+    }
+
     func configureLanguage(){
         if let  Path = Bundle.main.path(forResource: UserDefaultModule.shared.getAppLanguage().capitalized, ofType: "json"){
             do{
@@ -39,7 +58,6 @@ class Utility {
                     UIView.appearance().semanticContentAttribute = .forceLeftToRight
                     UITabBar.appearance().semanticContentAttribute = .forceLeftToRight
                 }
-                print("print the json dict \(jsonResult as! Dictionary<String, String>)")
                 UserDefaultModule.shared.setDefaultLanguage(LanguageDict: jsonResult as! Dictionary<String, String>)
             }catch{
                 // handle error
@@ -101,13 +119,11 @@ class Utility {
         }
     }
     func timeStampWithDateFormat(timeStamp: String, dateFormat: String) -> String {
-        let timeStampValue = Double(timeStamp)
+        guard let timeStampValue = Double(timeStamp) else { return "" }
         //to convert in regular format
-        let stampdate = Date(timeIntervalSince1970: timeStampValue!)
-        let dateFormatterGet = DateFormatter()
-        dateFormatterGet.dateFormat = dateFormat
-        let finalDate = dateFormatterGet.string(from: stampdate)
-        return finalDate
+        let stampdate = Date(timeIntervalSince1970: timeStampValue)
+        let dateFormatterGet = Utility.cachedDateFormatter(format: dateFormat)
+        return dateFormatterGet.string(from: stampdate)
     }
     func stopAnimation(viewController:UIViewController)
     {

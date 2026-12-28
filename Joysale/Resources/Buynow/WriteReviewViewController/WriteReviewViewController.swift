@@ -77,6 +77,9 @@ class WriteReviewViewController: UIViewController {
         self.backButtonItem.image = #imageLiteral(resourceName: "detail_back").imageFlippedForRightToLeftLayoutDirection()
         self.getReviewDetails()
     }
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
     @objc func keyboardWillShow(sender: NSNotification) {
         let info = sender.userInfo!
         let keyboardFrame: CGRect = (info[UIResponder.keyboardFrameEndUserInfoKey] as! NSValue).cgRectValue

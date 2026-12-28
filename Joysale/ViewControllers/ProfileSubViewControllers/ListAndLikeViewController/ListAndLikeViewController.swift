@@ -168,10 +168,12 @@ extension ListAndLikeViewController: UICollectionViewDelegate, UICollectionViewD
     
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         let pageObj = ItemDetailsViewController()
-        if self.view.tag == 0 && self.itemModel.count > indexPath.row {
+        if self.view.tag == 0 {
+            guard self.itemModel.indices.contains(indexPath.row) else { return }
             pageObj.itemDetails = self.itemModel[indexPath.row]
         }
         else {
+            guard self.likedModel.indices.contains(indexPath.row) else { return }
             pageObj.itemDetails = self.likedModel[indexPath.row]
         }
         self.delegate.navigationController.pushViewController(pageObj, animated: true)

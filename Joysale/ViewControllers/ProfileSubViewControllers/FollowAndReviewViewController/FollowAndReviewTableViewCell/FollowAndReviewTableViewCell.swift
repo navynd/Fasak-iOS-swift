@@ -85,19 +85,8 @@ class FollowAndReviewTableViewCell: UITableViewCell {
 
         // Configure the view for the selected state
     }
-    override func setNeedsLayout() {
-        
-    }
     override func layoutSubviews() {
-        if self.followStatus == "follow" {
-            self.followButton.setImage(#imageLiteral(resourceName: "Follow"), for: .normal)
-            self.followButton.backgroundColor = UIColor(named: "AppThemeColor")
-            self.followButton.tintColor = UIColor(named: "whitecolor")
-        }
-        else {
-            self.followButton.setImage(#imageLiteral(resourceName: "unFollow"), for: .normal)
-            self.followButton.backgroundColor = UIColor(named: "FollwerButtonColor")
-            self.followButton.tintColor = UIColor(named: "lightWhite")
-        }
+        super.layoutSubviews()
+        self.userImageView.cornerViewRadius()
     }
 }

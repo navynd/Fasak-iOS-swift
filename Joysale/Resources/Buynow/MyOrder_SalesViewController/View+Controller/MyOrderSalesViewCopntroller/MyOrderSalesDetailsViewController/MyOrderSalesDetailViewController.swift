@@ -506,6 +506,7 @@ extension MyOrderSalesDetailViewController: UITableViewDelegate, UITableViewData
             else {
                 cell.editReviewButton.isHidden = true
             }
+            cell.editReviewButton.removeTarget(self, action: #selector(editReviewAct), for: .touchUpInside)
             cell.editReviewButton.addTarget(self, action: #selector(editReviewAct), for: .touchUpInside)
             return cell
         }

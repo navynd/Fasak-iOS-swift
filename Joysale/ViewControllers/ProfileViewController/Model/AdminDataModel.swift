@@ -319,12 +319,12 @@ class AdminResultModel{
             privacyContent = PrivacyContentModel(fromJson: json)
         }
         
-        // Location feature mode configuration (normalize Android "0"/"1"/"2" or string labels)
-        let rawGoogleMap = firstNonEmpty(["googlemap", "googleMap"])
+        // Location feature mode configuration (normalize Android "0"/"1"/"2" or string labels including "ad"/"ads"/"adsense")
+        let rawGoogleMap = firstNonEmpty(["googlemap", "googleMap"]).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         switch rawGoogleMap {
-        case "0": googlemap = "enable"
-        case "1": googlemap = "image"
-        case "2": googlemap = "adsense"
+        case "0", "map", "enable": googlemap = "enable"
+        case "1", "image": googlemap = "image"
+        case "2", "ad", "ads", "adsense", "video": googlemap = "adsense"
         default: googlemap = rawGoogleMap
         }
         googlemapKey = firstNonEmpty(["googlemap_key", "googleapikey"])

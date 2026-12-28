@@ -51,35 +51,39 @@ class ExchangeCollectionViewCell: UICollectionViewCell {
 //                self.exchangeImageView.image = #imageLiteral(resourceName: "applogo")
             }
         }
-        if itemData.itemStatus == "onsale" {
-            if itemData.itemApprove == "0" {
-                self.statusButton.setTitle(getLanguage["Product is waiting for admin Approval"] ?? "Waiting for approval", for: .normal)
-                self.statusButton.setBackgroundColor(color: UIColor(named: "UrgentColor") ?? .orange, forState: .normal)
-            }
-            else if itemData.promotionType != "Normal" && PROMOTION_FLAG {
-                self.statusButton.setTitle(itemData.promotionType, for: .normal)
-                if itemData.promotionType == "Urgent" {
-                    self.statusButton.setTitle(getLanguage["urgent"] ?? "", for: .normal)
-                    self.statusButton.setBackgroundColor(color: UIColor(named: "UrgentColor") ?? .white, forState: .normal)
-                }
-                else if itemData.promotionType == "Ad" {
-                    self.statusButton.setTitle(getLanguage["ad"] ?? "", for: .normal)
-                    self.statusButton.setBackgroundColor(color: UIColor(named: "NameColor") ?? .white, forState: .normal)
-
-                }
-            }
-            else {
-                self.statusButton.setTitle("", for: .normal)
-                self.statusButton.setBackgroundColor(color: UIColor(named: "clearcolor") ?? .white, forState: .normal)
-            }
-        }
-        else if itemData.itemStatus == "sold" {
+        self.statusButton.setTitleColor(UIColor(named: "whitecolor") ?? .white, for: .normal)
+        let promoLower = (itemData.promotionType ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let statusLower = (itemData.itemStatus ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if statusLower == "sold" {
             self.statusButton.setTitle(getLanguage["sold"] ?? "", for: .normal)
             self.statusButton.setBackgroundColor(color: UIColor(named: "soldOutColor") ?? .white, forState: .normal)
         }
-        else if itemData.itemStatus.lowercased() == "blocked" {
-            self.statusButton.setTitle("Ad Blocked", for: .normal)
+        else if statusLower == "blocked" || promoLower == "ad blocked" {
+            self.statusButton.setTitle(getLanguage["ad_blocked"] ?? "Ad Blocked", for: .normal)
             self.statusButton.setBackgroundColor(color: UIColor.systemRed, forState: .normal)
+        }
+        else if itemData.itemApprove == "0" || promoLower == "waiting for approval" {
+            // Matches Android MyListing.java: active_yellow (#ffdd00) with black text
+            self.statusButton.setTitle(getLanguage["Product is waiting for admin Approval"] ?? "Waiting for approval", for: .normal)
+            self.statusButton.setTitleColor(.black, for: .normal)
+            self.statusButton.setBackgroundColor(color: UIColor(red: 1.0, green: 221.0/255.0, blue: 0.0, alpha: 1.0), forState: .normal)
+        }
+        else if statusLower == "onsale" && (itemData.promotionType ?? "Normal") != "Normal" && PROMOTION_FLAG {
+            self.statusButton.setTitle(itemData.promotionType, for: .normal)
+            if itemData.promotionType == "Urgent" {
+                self.statusButton.setTitle(getLanguage["urgent"] ?? "", for: .normal)
+                self.statusButton.setBackgroundColor(color: UIColor(named: "UrgentColor") ?? .white, forState: .normal)
+            }
+            else if promoLower == "ad" {
+                let adTitle = (getLanguage["ad"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let displayTitle = (adTitle.isEmpty || adTitle.lowercased() == "ad") ? "Premium Ad" : adTitle
+                self.statusButton.setTitle(displayTitle, for: .normal)
+                self.statusButton.setBackgroundColor(color: UIColor(red: 43.0/255.0, green: 194.0/255.0, blue: 72.0/255.0, alpha: 1.0), forState: .normal)
+            }
+        }
+        else {
+            self.statusButton.setTitle("", for: .normal)
+            self.statusButton.setBackgroundColor(color: UIColor(named: "clearcolor") ?? .white, forState: .normal)
         }
 //        let dateString = Utility.shared.timeStampWithDateFormat(timeStamp: "\(itemData.postedTime ?? "")", dateFormat: "EEE, dd MMM yy HH:mm:ss VVVV")
 //        let dateFormatterGet = DateFormatter()

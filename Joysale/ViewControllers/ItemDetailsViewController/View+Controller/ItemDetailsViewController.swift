@@ -976,11 +976,16 @@ extension ItemDetailsViewController: UITableViewDelegate, UITableViewDataSource,
                  */
             }
             
+            cell.callButton.removeTarget(self, action: #selector(self.callButtonAct(_:)), for: .touchUpInside)
             cell.callButton.addTarget(self, action: #selector(self.callButtonAct(_:)), for: .touchUpInside)
             cell.mapImageView.isUserInteractionEnabled = true
-            cell.mapImageView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.directionGestureAct)))
+            if (cell.mapImageView.gestureRecognizers ?? []).isEmpty {
+                cell.mapImageView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.directionGestureAct)))
+            }
             cell.userImageView.isUserInteractionEnabled = true
-            cell.userImageView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.viewUserAct(_:))))
+            if (cell.userImageView.gestureRecognizers ?? []).isEmpty {
+                cell.userImageView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.viewUserAct(_:))))
+            }
             return cell
         }
         else if indexPath.section == 7 || indexPath.section == 8 {
@@ -1014,12 +1019,18 @@ extension ItemDetailsViewController: UITableViewDelegate, UITableViewDataSource,
             cell.whatsappButton.tag = 2
             cell.moreButton.tag = 3
              
+            cell.commentButton.removeTarget(self, action: #selector(self.commentButtonAct), for: .touchUpInside)
             cell.commentButton.addTarget(self, action: #selector(self.commentButtonAct), for: .touchUpInside)
+            cell.facebookButton.removeTarget(self, action: #selector(self.shareAct(_:)), for: .touchUpInside)
             cell.facebookButton.addTarget(self, action: #selector(self.shareAct(_:)), for: .touchUpInside)
+            cell.twitterButton.removeTarget(self, action: #selector(self.shareAct(_:)), for: .touchUpInside)
             cell.twitterButton.addTarget(self, action: #selector(self.shareAct(_:)), for: .touchUpInside)
+            cell.whatsappButton.removeTarget(self, action: #selector(self.shareAct(_:)), for: .touchUpInside)
             cell.whatsappButton.addTarget(self, action: #selector(self.shareAct(_:)), for: .touchUpInside)
+            cell.moreButton.removeTarget(self, action: #selector(self.shareAct(_:)), for: .touchUpInside)
             cell.moreButton.addTarget(self, action: #selector(self.shareAct(_:)), for: .touchUpInside)
 
+            cell.reportAdBtn.removeTarget(self, action: #selector(self.ProductReportAct), for: .touchUpInside)
             cell.reportAdBtn.addTarget(self, action: #selector(self.ProductReportAct), for: .touchUpInside)
             
             return cell

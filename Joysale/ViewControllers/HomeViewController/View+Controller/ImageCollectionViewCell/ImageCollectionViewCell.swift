@@ -69,20 +69,28 @@ class ImageCollectionViewCell: UICollectionViewCell {
             self.profileImageView.image = #imageLiteral(resourceName: "profilelogo")
         }
         
-        // Status badge (Urgent/Ad/Sold/Expired)
+        // Status badge (Urgent/Premium Ad/Waiting for approval/Sold/Expired)
+        self.statusButton.setTitleColor(UIColor(named: "whitecolor") ?? .white, for: .normal)
         if itemData.itemStatus == "onsale" {
             if itemData.itemApprove == "0" {
+                // Matches Android MyListing.java: active_yellow (#ffdd00) with black text
+                self.statusButton.contentEdgeInsets = UIEdgeInsets(top: 4, left: 8, bottom: 4, right: 8)
                 self.statusButton.setTitle(getLanguage["Product is waiting for admin Approval"] ?? "Waiting for approval", for: .normal)
-                self.statusButton.setBackgroundColor(color: UIColor(named: "UrgentColor") ?? .orange, forState: .normal)
+                self.statusButton.setTitleColor(.black, for: .normal)
+                self.statusButton.setBackgroundColor(color: UIColor(red: 1.0, green: 221.0/255.0, blue: 0.0, alpha: 1.0), forState: .normal)
             }
             else if itemData.promotionType != "Normal" && PROMOTION_FLAG {
                 if itemData.promotionType == "Urgent" {
                     self.statusButton.setTitle(getLanguage["urgent"] ?? "", for: .normal)
                     self.statusButton.setBackgroundColor(color: UIColor(named: "UrgentColor") ?? .white, forState: .normal)
                 }
-                else if itemData.promotionType == "Ad" {
-                    self.statusButton.setTitle(getLanguage["ad"] ?? "", for: .normal)
-                    self.statusButton.setBackgroundColor(color: UIColor(named: "NameColor") ?? .white, forState: .normal)
+                else if itemData.promotionType.lowercased() == "ad" {
+                    // Matches Android strings.xml ("Premium Ad") + adbg.xml (#2bc248)
+                    let adTitle = (getLanguage["ad"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    let displayTitle = (adTitle.isEmpty || adTitle.lowercased() == "ad") ? "Premium Ad" : adTitle
+                    self.statusButton.contentEdgeInsets = UIEdgeInsets(top: 4, left: 8, bottom: 4, right: 8)
+                    self.statusButton.setTitle(displayTitle, for: .normal)
+                    self.statusButton.setBackgroundColor(color: UIColor(red: 43.0/255.0, green: 194.0/255.0, blue: 72.0/255.0, alpha: 1.0), forState: .normal)
                 }
             }
             else {

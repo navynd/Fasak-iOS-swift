@@ -23,6 +23,7 @@ class SmartReplyCollectionViewCell: UICollectionViewCell {
         self.smartReplyLabel.config(color: UIColor(named: "AppThemeColor"), font: REGULAR_FONT, align: .center, text: "")
      }
     override func layoutSubviews() {
+        super.layoutSubviews()
         self.shadowView.setViewMinBorder(color: UIColor(named: "AppThemeColor") ?? .black)
     }
 }

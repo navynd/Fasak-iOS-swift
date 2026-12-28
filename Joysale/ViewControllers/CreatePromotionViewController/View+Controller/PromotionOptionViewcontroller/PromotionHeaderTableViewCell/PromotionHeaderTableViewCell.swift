@@ -66,7 +66,10 @@ class PromotionHeaderTableViewCell: UITableViewHeaderFooterView {
             self.promotion4Label.text = getLanguage["urgent_feature_list4"] ?? ""
         }
         else {
-            self.statusButton.setTitle(getLanguage["ad"] ?? "", for: .normal)
+            let adTitle = (getLanguage["ad"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let displayTitle = (adTitle.isEmpty || adTitle.lowercased() == "ad") ? "Premium Ad" : adTitle
+            self.statusButton.setTitle(displayTitle, for: .normal)
+            self.statusButton.backgroundColor = UIColor(red: 43.0/255.0, green: 194.0/255.0, blue: 72.0/255.0, alpha: 1.0)
 
             self.promotionTitleLabel.text = getLanguage["promote_tag_features"] ?? ""
             self.promotion1Label.text = getLanguage["promote_feature_list1"] ?? ""

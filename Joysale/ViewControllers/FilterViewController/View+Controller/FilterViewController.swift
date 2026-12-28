@@ -87,6 +87,7 @@ class FilterViewController: UIViewController, UITextFieldDelegate {
          
     }
     override func viewWillAppear(_ animated: Bool) {
+        self.navigationController?.interactivePopGestureRecognizer?.isEnabled = false
         self.setStatusBarBackgroundColor(color: UIColor(named: "AppThemeColor") ?? .black)
         NotificationCenter.default.addObserver(self, selector: #selector(self.barButtonAction(_:)), name: Notification.Name("BarButtonAction"), object: nil)
         if FILTER_DATA.Category_id != "", let category = ADMIN_VIEW_MODEL.productBeforeModel?.result.category.filter({$0.categoryId == (FILTER_DATA.Category_id)}).first {
@@ -112,7 +113,12 @@ class FilterViewController: UIViewController, UITextFieldDelegate {
             }
         }
     }
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        self.navigationController?.interactivePopGestureRecognizer?.isEnabled = false
+    }
     override func viewWillDisappear(_ animated: Bool) {
+        self.navigationController?.interactivePopGestureRecognizer?.isEnabled = true
         NotificationCenter.default.removeObserver(self, name: Notification.Name("BarButtonAction"), object: nil)
     }
     @objc func barButtonAction(_ notification: Notification) {
@@ -457,6 +463,9 @@ extension FilterViewController: UITableViewDelegate, UITableViewDataSource {
         return 40
     }
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
+        if indexPath.section == 2 {
+            return 168
+        }
         return UITableView.automaticDimension
     }
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
@@ -485,7 +494,8 @@ extension FilterViewController: UITableViewDelegate, UITableViewDataSource {
         if section == 2 {
             if isFilterAdEnabled, let adView = self.bannerView1 {
                 let footerView = UIView(frame: CGRect(x: 0, y: 0, width: tableView.frame.size.width, height: 50))
-                adView.frame = footerView.frame
+                footerView.clipsToBounds = true
+                adView.frame = footerView.bounds
                 footerView.addSubview(adView)
                 return footerView
             } else {
@@ -500,8 +510,10 @@ extension FilterViewController: UITableViewDelegate, UITableViewDataSource {
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: "FilterTableViewCell") as! FilterTableViewCell
         cell.priceSlider.tag = ((indexPath.section*1000)+indexPath.row)
+        cell.priceSlider.removeTarget(self, action: #selector(self.rangeSliderAct(_:)), for: .valueChanged)
         cell.priceSlider.addTarget(self, action: #selector(self.rangeSliderAct(_:)), for: .valueChanged)
         cell.slider.tag = ((indexPath.section*10)+indexPath.row)
+        cell.slider.removeTarget(self, action: #selector(self.distanceSliderAct(_:)), for: .valueChanged)
         cell.slider.addTarget(self, action: #selector(self.distanceSliderAct(_:)), for: .valueChanged)
 
         if indexPath.section == 6 {
@@ -642,17 +654,24 @@ extension FilterViewController: UITableViewDelegate, UITableViewDataSource {
         // Removed tableView.reloadData() for smooth sliding
     }
     @objc func rangeSliderAct(_ sender: RangeSlider) {
-      
         let section = (sender.tag / 1000)
         let row = (sender.tag % 1000)
-        let minVal = Int(sender.lowerValue)
-        let maxVal = Int(sender.upperValue)
-      
-        if section == 2 {
-            
-            FILTER_DATA.Price = "\(minVal)-\(maxVal)"
-            self.tableView.reloadRows(at: [IndexPath(row: row, section: section)], with: .none)
+        let minVal = Int64(round(sender.lowerValue))
+        let maxVal = Int64(round(sender.upperValue))
 
+        if section == 2 {
+            // Update values in place without reloadRows mid-drag so the slider never jumps, drops touch, or overlaps
+            minimumPrice = minVal
+            maximumPrice = maxVal
+            FILTER_DATA.Price = "\(minVal)-\(maxVal)"
+            if let cell = self.tableView.cellForRow(at: IndexPath(row: row, section: section)) as? FilterTableViewCell {
+                let minStr = "\(minVal)"
+                let maxStr = "\(maxVal)"
+                cell.minPriceTextField?.text = formatPriceWithCommas(minStr)
+                cell.maxPriceTextField?.text = formatPriceWithCommas(maxStr)
+                cell.minimumPriceLabel.text = getPriceLabel(for: minVal)
+                cell.maximumPriceLabel.text = getPriceLabel(for: maxVal)
+            }
         }
         else if section == 4 {
             if row < self.filterData.count {
@@ -663,15 +682,13 @@ extension FilterViewController: UITableViewDelegate, UITableViewDataSource {
                     if let updateFilter = self.updateFilterData {
                         FILTER_DATA.filters = Utility.shared.filterDictToString(updateFilter)
                     }
+                    if let cell = self.tableView.cellForRow(at: IndexPath(row: row, section: section)) as? FilterTableViewCell {
+                        cell.minimumPriceLabel.text = "\(minVal)"
+                        cell.maximumPriceLabel.text = "\(maxVal)"
+                    }
                 }
-       
-                self.tableView.reloadRows(at: [IndexPath(row: row, section: section)], with: .none)
             }
         }
-      
-        
-    
-    
     }
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         if indexPath.section == 0 {

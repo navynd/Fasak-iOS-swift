@@ -24,6 +24,7 @@ class ProfileViewController: UIViewController {
     let queue = DispatchQueue(label: "InternetConnectionMonitor")
     var signupModel: SignupModel?
     var profileData: ProfileResultModel?
+    private var hasStartedMonitor = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -31,6 +32,10 @@ class ProfileViewController: UIViewController {
         self.view.addSubview(indicatorView)
         Utility.shared.startAnimation(viewController: self)
         self.configUI()
+        self.startNetworkMonitor()
+    }
+    deinit {
+        monitor.cancel()
     }
     override var preferredStatusBarStyle: UIStatusBarStyle {
           return .lightContent
@@ -71,86 +76,114 @@ class ProfileViewController: UIViewController {
     }
     
     func loadBannerView() {
-        self.bannerView.isHidden = false
-      
         let admin = ADMIN_VIEW_MODEL.adminModel?.result
         if ((admin?.adsenseEnable ?? 0) == 1 || (admin?.googleAds ?? "").lowercased() == "enable") && !BANNNER_ID.isEmpty {
             // MARK: Banner Ads AddOn
             self.bannerView.layer.borderColor = UIColor.lightGray.cgColor
             self.bannerView.layer.borderWidth = 1
-            bannerView1 = GADBannerView(adSize: GADAdSizeBanner)
-            bannerView1.translatesAutoresizingMaskIntoConstraints = false
-            bannerView.addSubview(bannerView1)
-            bannerView1.leftAnchor.constraint(equalTo: bannerView.leftAnchor, constant: 0).isActive = true
-            bannerView1.rightAnchor.constraint(equalTo: bannerView.rightAnchor, constant: 0).isActive = true
-            bannerView1.topAnchor.constraint(equalTo: bannerView.topAnchor, constant: 0).isActive = true
-            bannerView1.bottomAnchor.constraint(equalTo: bannerView.bottomAnchor, constant: 0).isActive = true
-            
-            self.bannerView1.frame  = self.bannerView.bounds
+            if self.bannerView1 == nil {
+                let banner = GADBannerView(adSize: GADAdSizeBanner)
+                banner.translatesAutoresizingMaskIntoConstraints = false
+                banner.adUnitID = BANNNER_ID
+                banner.rootViewController = self
+                banner.delegate = self
+                self.bannerView.addSubview(banner)
+                NSLayoutConstraint.activate([
+                    banner.leftAnchor.constraint(equalTo: self.bannerView.leftAnchor),
+                    banner.rightAnchor.constraint(equalTo: self.bannerView.rightAnchor),
+                    banner.topAnchor.constraint(equalTo: self.bannerView.topAnchor),
+                    banner.bottomAnchor.constraint(equalTo: self.bannerView.bottomAnchor)
+                ])
+                self.bannerView1 = banner
+            }
             self.bannerView.isHidden = false
-            self.bannerView1.adUnitID = BANNNER_ID
-            self.bannerView1.rootViewController = self
             self.bannerView1.load(GADRequest())
-            self.bannerView1.delegate = self
         } else {
             self.bannerView.isHidden = true
         }
     }
-    func loadData() {
-        monitor.pathUpdateHandler = { pathUpdateHandler in
+    private func startNetworkMonitor() {
+        guard !self.hasStartedMonitor else { return }
+        self.hasStartedMonitor = true
+        monitor.pathUpdateHandler = { [weak self] pathUpdateHandler in
+            guard let self = self else { return }
             if pathUpdateHandler.status == .satisfied {
-                print("Internet connection is on.")
-                let group = DispatchGroup()
-                group.enter()
-                self.viewModel.getProfileData(user_id: (UserDefaultModule.shared.getUserData()?.user_id ?? ""), user_name: "",profile_id: "",type: "", onSuccess: { (success) in
-                    print(success)
-                    self.profileData = self.viewModel.profileModel?.result
-                    Utility.shared.stopAnimation(viewController: self)
-                    self.tableView.reloadData()
-                    group.leave()
-                }) { (failure) in
-                    Utility.shared.stopAnimation(viewController: self)
-                    group.leave()
+                DispatchQueue.main.async {
+                    self.loadData()
                 }
-        //        group.enter()
-        //        ADMIN_VIEW_MODEL.getAdminData(onSuccess: { (success) in
-        //            print(success)
-        //            self.tableView.reloadData()
-        //            group.leave()
-        //        }) { (failure) in
-        //            group.leave()
-        //        }
-                group.notify(queue: DispatchQueue.main) {
-                    self.profileArr.removeAll()
-                    self.profileArr.append("")
-                    if PAID_BANNER_FLAG {
-                        self.profileArr.append("advertise")
-                    }
-                    self.profileArr.append("notifications")
-                    
-                    if BUYNOW_MODEL_FLAG {
-                        self.profileArr.append("myordersale")
-                    }
-                    self.profileArr.append("ShowNoAds")
-                    
-                    self.profileArr.append("my_wishlist")
-                    
-                    if EXCHANGE_MODEL_FLAG {
-                        self.profileArr.append("myexchange")
-                    }
-                    self.profileArr.append("Subscription and Invoice")
-                    self.profileArr.append("Invite friends")
-                    self.profileArr.append("help")
-                    self.profileArr.append("logout")
-                    self.profileArr.append("delete_account")
-                   
-                    self.tableView.reloadData()
-                }
-            } else {
-                print("There's no internet connection.")
             }
         }
         monitor.start(queue: queue)
+    }
+    func loadData() {
+        let userId = UserDefaultModule.shared.getUserData()?.user_id ?? ""
+        guard !userId.isEmpty else {
+            Utility.shared.stopAnimation(viewController: self)
+            return
+        }
+        let group = DispatchGroup()
+        group.enter()
+        self.viewModel.getProfileData(user_id: userId, user_name: "", profile_id: "", type: "", login_userid: userId, onSuccess: { [weak self] (success) in
+            guard let self = self else {
+                group.leave()
+                return
+            }
+            self.profileData = self.viewModel.profileModel?.result
+            Utility.shared.stopAnimation(viewController: self)
+            self.tableView.reloadData()
+            group.leave()
+        }) { [weak self] (failure) in
+            guard let self = self else {
+                group.leave()
+                return
+            }
+            Utility.shared.stopAnimation(viewController: self)
+            group.leave()
+        }
+        group.notify(queue: DispatchQueue.main) { [weak self] in
+            guard let self = self else { return }
+            self.profileArr.removeAll()
+            self.profileArr.append("")
+            if PAID_BANNER_FLAG {
+                self.profileArr.append("advertise")
+            }
+            self.profileArr.append("notifications")
+            
+            if BUYNOW_MODEL_FLAG {
+                self.profileArr.append("myordersale")
+            }
+            self.profileArr.append("ShowNoAds")
+            
+            self.profileArr.append("my_wishlist")
+            
+            if EXCHANGE_MODEL_FLAG {
+                self.profileArr.append("myexchange")
+            }
+            self.profileArr.append("Subscription and Invoice")
+            self.profileArr.append("Invite friends")
+            self.profileArr.append("help")
+            self.profileArr.append("logout")
+            self.profileArr.append("delete_account")
+           
+            self.tableView.reloadData()
+        }
+    }
+
+    private func performLocalSignOut() {
+        ADMIN_VIEW_MODEL.pushSignout()
+        let fcmToken = UserDefaultModule.shared.getFCMToken()
+        let voipToken = UserDefaultModule.shared.getPushToken()
+        let appFirst = UserDefaultModule.shared.getAppFirst()
+        let appLanguage = UserDefaultModule.shared.getAppLanguage()
+        let domain = Bundle.main.bundleIdentifier
+        UserDefaults.standard.removePersistentDomain(forName: domain ?? "")
+        UserDefaults.standard.synchronize()
+        UserDefaultModule.shared.setAppFirst(appFirst)
+        UserDefaultModule.shared.setFCMToken(fcm_token: fcmToken ?? "")
+        UserDefaultModule().setAppLanguage(language: appLanguage)
+        UserDefaults.standard.set(APP_RTC_URL, forKey: "web_rtc_web")
+        UserDefaultModule().setPushToken(fcm_token: voipToken ?? "")
+        UserDefaultModule.shared.setType(key: "")
     }
     
     func deleteAccount(user_id: String) {
@@ -200,36 +233,17 @@ class ProfileViewController: UIViewController {
                         }
                     }
                     task.resume()
-            CallParsingFunction().postDataCall(subURl: DELETE_ACCOUNT, params: parameter, onSuccess: { (response) in
+            CallParsingFunction().postDataCall(subURl: DELETE_ACCOUNT, params: parameter, onSuccess: { [weak self] (response) in
+                guard let self = self else { return }
                 let rootClass = SignupModel.init(fromJson: response)
                 self.signupModel = rootClass
                 if rootClass.status == true {
-                    /*
+                    self.performLocalSignOut()
                     let messageAlert = UIAlertController(title: getLanguage["alert"], message: rootClass.message, preferredStyle: .alert)
-                    self.present(messageAlert, animated: true, completion: nil)
-                     */
-                    
-                    ADMIN_VIEW_MODEL.pushSignout()
-                    let fcmToken = UserDefaultModule.shared.getFCMToken()
-                    let voipToken = UserDefaultModule.shared.getPushToken()
-                    let appFirst = UserDefaultModule.shared.getAppFirst()
-                    let appLanguage = UserDefaultModule.shared.getAppLanguage()
-                    let domain = Bundle.main.bundleIdentifier
-                    UserDefaults.standard.removePersistentDomain(forName: domain ?? "")
-                    UserDefaults.standard.synchronize()
-                    UserDefaultModule.shared.setAppFirst(appFirst)
-                    UserDefaultModule.shared.setFCMToken(fcm_token: fcmToken ?? "")
-                    UserDefaultModule().setAppLanguage(language: appLanguage)
-                    UserDefaults.standard.set(APP_RTC_URL, forKey: "web_rtc_web")
-                    UserDefaultModule().setPushToken(fcm_token: voipToken ?? "")
-                    
-                    
-                    let messageAlert = UIAlertController(title: getLanguage["alert"], message: rootClass.message, preferredStyle: .alert)
-                    messageAlert.addAction(UIAlertAction(title: getLanguage["ok"], style: .default, handler: { (UIAlertAction) in
+                    messageAlert.addAction(UIAlertAction(title: getLanguage["ok"], style: .default, handler: { _ in
                         self.delegate.initVC(initialView: InitialViewController())
                     }))
                     self.present(messageAlert, animated: true, completion: nil)
-                    
                 } else {
                     let messageAlert = UIAlertController(title: getLanguage["alert"], message: rootClass.message, preferredStyle: .alert)
                     messageAlert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "", style: .cancel, handler: nil))
@@ -240,38 +254,17 @@ class ProfileViewController: UIViewController {
             
             
         } else {
-            CallParsingFunction().postDataCall(subURl: DELETE_ACCOUNT, params: parameter, onSuccess: { (response) in
-               
+            CallParsingFunction().postDataCall(subURl: DELETE_ACCOUNT, params: parameter, onSuccess: { [weak self] (response) in
+                guard let self = self else { return }
                 let rootClass = SignupModel.init(fromJson: response)
                 self.signupModel = rootClass
                 if rootClass.status == true {
-                    /*
+                    self.performLocalSignOut()
                     let messageAlert = UIAlertController(title: getLanguage["alert"], message: rootClass.message, preferredStyle: .alert)
-                    self.present(messageAlert, animated: true, completion: nil)
-                     */
-                    ADMIN_VIEW_MODEL.pushSignout()
-                    let fcmToken = UserDefaultModule.shared.getFCMToken()
-                    let voipToken = UserDefaultModule.shared.getPushToken()
-                    let appFirst = UserDefaultModule.shared.getAppFirst()
-                    let appLanguage = UserDefaultModule.shared.getAppLanguage()
-                    let domain = Bundle.main.bundleIdentifier
-                    UserDefaults.standard.removePersistentDomain(forName: domain ?? "")
-                    UserDefaults.standard.synchronize()
-                    UserDefaultModule.shared.setAppFirst(appFirst)
-                    UserDefaultModule.shared.setFCMToken(fcm_token: fcmToken ?? "")
-                    UserDefaultModule().setAppLanguage(language: appLanguage)
-                    UserDefaults.standard.set(APP_RTC_URL, forKey: "web_rtc_web")
-                    UserDefaultModule().setPushToken(fcm_token: voipToken ?? "")
-                    
-                    
-                    let messageAlert = UIAlertController(title: getLanguage["alert"], message: rootClass.message, preferredStyle: .alert)
-                    messageAlert.addAction(UIAlertAction(title: getLanguage["ok"], style: .default, handler: { (UIAlertAction) in
+                    messageAlert.addAction(UIAlertAction(title: getLanguage["ok"], style: .default, handler: { _ in
                         self.delegate.initVC(initialView: InitialViewController())
                     }))
                     self.present(messageAlert, animated: true, completion: nil)
-                    
-                    
-                    
                 } else {
                     let messageAlert = UIAlertController(title: getLanguage["alert"], message: rootClass.message, preferredStyle: .alert)
                     messageAlert.addAction(UIAlertAction(title: getLanguage["ok"] ?? "", style: .cancel, handler: nil))
@@ -341,26 +334,39 @@ extension ProfileViewController: UITableViewDelegate, UITableViewDataSource {
             cell.AdsSwitch.removeTarget(self, action: #selector(switchChanged(_:)), for: .valueChanged)
             cell.titleLabel.text = getLanguage[self.profileArr[indexPath.section]]
             if self.profileArr[indexPath.section] == "advertise" {
+                let peachColor = UIColor(red: 249.0/255.0, green: 207.0/255.0, blue: 196.0/255.0, alpha: 1.0) // #F9CFC4
+                cell.backgroundColor = peachColor
+                cell.contentView.backgroundColor = peachColor
                 cell.arrowImageView.image = #imageLiteral(resourceName: "ad_annocement").withRenderingMode(.alwaysTemplate)
                 cell.arrowImageView.tintColor = UIColor(named: "AppThemeColor")
                 cell.titleLabel.textColor = UIColor(named: "AppThemeColor")
             }
             else if self.profileArr[indexPath.section] == "notifications" {
+                cell.backgroundColor = .white
+                cell.contentView.backgroundColor = .white
                 if (ADMIN_VIEW_MODEL.getCountModel?.notificationCount ?? 0) > 0 {
                     cell.notificationButton.isHidden = false
                     cell.notificationButton.setTitle("\(ADMIN_VIEW_MODEL.getCountModel?.notificationCount ?? 0)", for: .normal)
                 }
             }
             else if self.profileArr[indexPath.section] == "logout" {
+                cell.backgroundColor = .white
+                cell.contentView.backgroundColor = .white
                 cell.arrowImageView.image = #imageLiteral(resourceName: "logout")
             }else if self.profileArr[indexPath.section] == "ShowNoAds" {
+                cell.backgroundColor = .white
+                cell.contentView.backgroundColor = .white
                 cell.ArrowView.isHidden = true
                 cell.AdsSwitch.isHidden = false
                 cell.loadData(self.viewModel.profileModel?.result)
                 cell.AdsSwitch.addTarget(self, action: #selector(switchChanged(_:)), for: .valueChanged)
             }else if self.profileArr[indexPath.section] == "delete_account" {
+                cell.backgroundColor = .white
+                cell.contentView.backgroundColor = .white
                 cell.arrowImageView.image = #imageLiteral(resourceName: "account_deletion")
             } else {
+                cell.backgroundColor = .white
+                cell.contentView.backgroundColor = .white
                 cell.arrowImageView.image = #imageLiteral(resourceName: "InArrowImg")
             }
 
@@ -376,9 +382,18 @@ extension ProfileViewController: UITableViewDelegate, UITableViewDataSource {
     }
 
     func ShowAds(_ showMobileStatus: Bool){
-        self.viewModel.editProfileData(user_id: UserDefaultModule.shared.getUserData()?.user_id ?? "", email: self.profileData?.email ?? "", full_name: self.profileData?.fullName ?? "", first_name: "", last_name: "", mobile_no: self.profileData?.mobileNo ?? "", isFromFB: 0, show_mobile_no: showMobileStatus, user_img: self.profileData?.userImg ?? "", fb_profileurl: "", facebook_id: self.profileData?.facebookId ?? "", fb_phone: "", country_name: self.profileData?.country ?? "", city_name: self.profileData?.city ?? "", state_name: self.profileData?.state ?? "", location: self.profileData?.location ?? "", show_location_pop: "", old_mobile_no: self.profileData?.mobileNo ?? "", BucketId: "", onSuccess: { (success) in
-            
-        }) { (failure) in
+        let previousValue = self.profileData?.showMobileNo ?? false
+        self.profileData?.showMobileNo = showMobileStatus
+        self.viewModel.editProfileData(user_id: UserDefaultModule.shared.getUserData()?.user_id ?? "", email: self.profileData?.email ?? "", full_name: self.profileData?.fullName ?? "", first_name: "", last_name: "", mobile_no: self.profileData?.mobileNo ?? "", isFromFB: 0, show_mobile_no: showMobileStatus, user_img: self.profileData?.userImg ?? "", fb_profileurl: "", facebook_id: self.profileData?.facebookId ?? "", fb_phone: "", country_name: self.profileData?.country ?? "", city_name: self.profileData?.city ?? "", state_name: self.profileData?.state ?? "", location: self.profileData?.location ?? "", show_location_pop: "", old_mobile_no: self.profileData?.mobileNo ?? "", BucketId: "", onSuccess: { [weak self] (success) in
+            guard let self = self else { return }
+            if !success {
+                self.profileData?.showMobileNo = previousValue
+                self.tableView.reloadData()
+            }
+        }) { [weak self] (failure) in
+            guard let self = self else { return }
+            self.profileData?.showMobileNo = previousValue
+            self.tableView.reloadData()
             Utility.shared.stopAnimation(viewController: self)
         }
     }
@@ -444,23 +459,9 @@ extension ProfileViewController: UITableViewDelegate, UITableViewDataSource {
         else if self.profileArr[indexPath.section] == "logout" {
             let alert = UIAlertController(title: "", message: getLanguage["reallySignOut"] ?? "", preferredStyle: .alert)
 
-            alert.addAction(UIAlertAction(title: getLanguage["yes"] ?? "", style: .default, handler: { (UIAlertAction) in
-                
-                ADMIN_VIEW_MODEL.pushSignout()
-                let fcmToken = UserDefaultModule.shared.getFCMToken()
-                let voipToken = UserDefaultModule.shared.getPushToken()
-
-                let appFirst = UserDefaultModule.shared.getAppFirst()
-                let appLanguage = UserDefaultModule.shared.getAppLanguage()
-                let domain = Bundle.main.bundleIdentifier
-                UserDefaults.standard.removePersistentDomain(forName: domain ?? "")
-                UserDefaults.standard.synchronize()
-                UserDefaultModule.shared.setAppFirst(appFirst)
-                UserDefaultModule.shared.setFCMToken(fcm_token: fcmToken ?? "")
-                UserDefaultModule().setAppLanguage(language: appLanguage)
-                UserDefaults.standard.set(APP_RTC_URL, forKey: "web_rtc_web")
-                UserDefaultModule().setPushToken(fcm_token: voipToken ?? "")
-                UserDefaultModule.shared.setType(key: "")
+            alert.addAction(UIAlertAction(title: getLanguage["yes"] ?? "", style: .default, handler: { [weak self] _ in
+                guard let self = self else { return }
+                self.performLocalSignOut()
                 self.delegate.initVC(initialView: InitialViewController())
             }))
             alert.addAction(UIAlertAction(title: getLanguage["no"] ?? "", style: .cancel, handler: nil))
@@ -481,11 +482,9 @@ extension ProfileViewController: UITableViewDelegate, UITableViewDataSource {
 
 extension ProfileViewController: GADBannerViewDelegate{
     //banner view delegate
-    func adViewDidReceiveAd(_ bannerView: GADBannerView) {
+    func bannerViewDidReceiveAd(_ bannerView: GADBannerView) {
         bannerView.isHidden = false
-        UIView.animate(withDuration: 1, animations: {
-            bannerView.isHidden = false
-        })
+        self.bannerView.isHidden = false
     }
     
     func bannerView(_ bannerView: GADBannerView, didFailToReceiveAdWithError error: Error) {

@@ -21,9 +21,12 @@ class ProfileViewModel {
     
     let delegate = UIApplication.shared.delegate as! AppDelegate  //fornewaddon
 
-    public func getProfileData(user_id: String,user_name: String,profile_id: String,type: String, onSuccess success: @escaping (Bool) -> Void, onFailure failure: @escaping (String) -> Void) {
+    public func getProfileData(user_id: String,user_name: String,profile_id: String,type: String, login_userid: String = "", onSuccess success: @escaping (Bool) -> Void, onFailure failure: @escaping (String) -> Void) {
         
         var parameter: [String: Any] = ["user_id":user_id, "user_name":user_name,"profile_id":profile_id]
+        if !login_userid.isEmpty {
+            parameter["login_userid"] = login_userid
+        }
     
         if type == "chat"{
             parameter["type"] = type

@@ -156,10 +156,12 @@
                          self.adButton.isHidden = false
                          self.adButton.backgroundColor = UIColor(named: "UrgentColor")
                      }
-                     else if item.promotionType == "Ad" {
+                     else if item.promotionType.lowercased() == "ad" {
+                         let adTitle = (getLanguage["ad"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                         let displayTitle = (adTitle.isEmpty || adTitle.lowercased() == "ad") ? "Premium Ad" : adTitle
                          self.adButton.isHidden = false
-                         self.adButton.setTitle(getLanguage["ad"] ?? "", for: .normal)
-                         self.adButton.backgroundColor = UIColor(named: "NameColor")
+                         self.adButton.setTitle(displayTitle, for: .normal)
+                         self.adButton.backgroundColor = UIColor(red: 43.0/255.0, green: 194.0/255.0, blue: 72.0/255.0, alpha: 1.0)
                      }
                  }
                  else {

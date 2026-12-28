@@ -639,7 +639,9 @@ extension AddProductViewController: UITableViewDelegate, UITableViewDataSource {
         else if indexPath.section == 9 && ((indexPath.row == 0 && (self.selectedCategory?.instantBuy ?? "") != "enable" || ADD_EDIT_ITEM_MODEL.giving_away) || (indexPath.row == 1 && !ADD_EDIT_ITEM_MODEL.instant_buy)) {
             cell.isHidden = true
         }
+        cell.switchControl.removeTarget(self, action: #selector(self.switchAct(_:)), for: .touchUpInside)
         cell.switchControl.addTarget(self, action: #selector(self.switchAct(_:)), for: .touchUpInside)
+        cell.dropDownButton.removeTarget(self, action: #selector(self.configDropDownView(_:)), for: .touchUpInside)
         cell.dropDownButton.addTarget(self, action: #selector(self.configDropDownView(_:)), for: .touchUpInside)
         return cell
     }

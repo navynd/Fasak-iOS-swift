@@ -75,11 +75,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         
         NetStatus.shared.startMonitoring()
         
-        // Clear image cache similar to Objective-C
-        SDImageCache.shared.clearMemory()
-        SDImageCache.shared.clearDisk {
-            print("Disk cache cleared at launch.")
-        }
+        // Keep persistent disk cache across launches with bounded memory/disk limits.
+        SDImageCache.shared.config.maxMemoryCost = 64 * 1024 * 1024 // 64 MB
+        SDImageCache.shared.config.maxDiskSize = 150 * 1024 * 1024  // 150 MB
+        SDImageCache.shared.config.maxDiskAge = 60 * 60 * 24 * 7    // 7 days
         // Override point for customization after application launch.
         GIDConfiguration.init(clientID: GOOGLE_CLIENT_KEY)
         // Google Maps/Places API keys are NOT initialized unconditionally at launch to prevent background billing.

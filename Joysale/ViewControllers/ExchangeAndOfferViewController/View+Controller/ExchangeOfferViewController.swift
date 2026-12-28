@@ -58,6 +58,9 @@ class ExchangeOfferViewController: UIViewController {
 //        self.view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.dismissViewAct)))
         self.loadOfferBannerAd()
     }
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
 
     private func loadOfferBannerAd() {
         let admin = ADMIN_VIEW_MODEL.adminModel?.result

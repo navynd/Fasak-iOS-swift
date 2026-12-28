@@ -108,8 +108,7 @@ class AddressTableViewCell: UITableViewCell {
     }
     @objc func datePickerAct() {
         if let datePicker = self.addressTextField.inputView as? UIDatePicker { // 2-1
-            let dateformatter = DateFormatter() // 2-2
-            dateformatter.dateFormat = "dd-MMM-YYYY"
+            let dateformatter = Utility.cachedDateFormatter(format: "dd-MMM-YYYY")
             self.addressTextField.text = dateformatter.string(from: datePicker.date)
         }
         self.addressTextField.resignFirstResponder()

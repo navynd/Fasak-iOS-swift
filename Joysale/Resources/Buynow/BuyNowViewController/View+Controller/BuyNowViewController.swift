@@ -205,6 +205,7 @@ extension BuyNowViewController: UITableViewDelegate, UITableViewDataSource {
                 cell.isFromBuyNowPage = true
                 cell.loadBuyNowData(self.itemDetails?.sellerName ?? "", addressResult: addressDetails)
             }
+            cell.changeButton.removeTarget(self, action: #selector(self.changeButtonAct), for: .touchUpInside)
             cell.changeButton.addTarget(self, action: #selector(self.changeButtonAct), for: .touchUpInside)
             return cell
         }

@@ -26,26 +26,20 @@ class BannerListTableViewCell: UITableViewCell {
     }
     
     func loadData(_ result: AdHistoryModel) {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSZ"
-        formatter.locale = Locale(identifier: "en_US_POSIX")
+        let inputFormatter = Utility.cachedDateFormatter(format: "yyyy-MM-dd'T'HH:mm:ss.SSSZ", localeIdentifier: "en_US_POSIX")
+        let outputFormatter = Utility.cachedDateFormatter(format: "MMM dd, YYYY")
 
-        if let date = formatter.date(from: (result.postedDate ?? "0"))  {
-            formatter.dateFormat = "MMM dd, YYYY"
-            let postedDate = formatter.string(from: date)
-            print(date)  // Prints:  2018-12-10 06:00:00 +0000
+        if let date = inputFormatter.date(from: (result.postedDate ?? "0")) {
+            let postedDate = outputFormatter.string(from: date)
             self.dateLabel.text = (getLanguage["posted_on"] ?? "") + " \(postedDate)"
         }
         else {
             self.dateLabel.text = (getLanguage["posted_on"] ?? "")
         }
-        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSZ"
-        formatter.locale = Locale(identifier: "en_US_POSIX")
 
-        if let startDate = formatter.date(from: (result.startDate ?? "0")),let endDate = formatter.date(from: (result.endDate ?? "0")) {
-            formatter.dateFormat = "MMM dd, YYYY"
-            let sDate = formatter.string(from: startDate)
-            let lDate = formatter.string(from: endDate)
+        if let startDate = inputFormatter.date(from: (result.startDate ?? "0")), let endDate = inputFormatter.date(from: (result.endDate ?? "0")) {
+            let sDate = outputFormatter.string(from: startDate)
+            let lDate = outputFormatter.string(from: endDate)
             self.durationLabel.text = "\(sDate) \(getLanguage["on"] ?? "") \(lDate)"
         }
         if result.approveStatus == "approved" {

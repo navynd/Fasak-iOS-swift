@@ -153,7 +153,9 @@ extension NotificationViewController: UITableViewDelegate, UITableViewDataSource
         }
         cell.userImageView.tag = indexPath.section
         cell.userImageView.isUserInteractionEnabled = true
-        cell.userImageView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.userImageAct(_:))))
+        if (cell.userImageView.gestureRecognizers ?? []).isEmpty {
+            cell.userImageView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.userImageAct(_:))))
+        }
         if UserDefaultModule.shared.getAppLanguage().capitalized == "Arabic"{
                     cell.userImageView.transform = CGAffineTransform(scaleX: -1, y: 1)
                     cell.nextArrowImageView.transform = CGAffineTransform(scaleX: -1, y: 1)

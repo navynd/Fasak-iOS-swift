@@ -86,6 +86,9 @@ class CameraViewController: UIViewController {
         }
         self.moveToCamera()
     }
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
     @objc func didBecomeActive(_ notification: Notification) {
         // code to execute
         self.captureSession?.startRunning()

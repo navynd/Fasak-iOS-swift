@@ -152,6 +152,7 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
     var featureMode: LocationFeatureMode = .dummyMap
     var redirectURL = ""
     var shouldAutoNavigateBack = false
+    private var hasShownLocationVideoAd = false
     var adBannerView: GADBannerView?
     
     // Snapshot to preserve prior location if user cancels without selecting
@@ -256,18 +257,18 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
             return
         }
         
-        let googlemapValue = (adminResult.googlemap ?? "").lowercased()
+        let googlemapValue = (adminResult.googlemap ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let googlemapKey = adminResult.googlemapKey ?? ""
         self.redirectURL = adminResult.redirectUrl ?? ""
         let isOption1 = (adminResult.locationApiType == 1)
         
         switch googlemapValue {
-        case "image":
+        case "1", "image":
             featureMode = .staticImage(imageURL: googlemapKey)
-        case "adsense":
+        case "2", "ad", "ads", "adsense", "video":
             let adUnit = googlemapKey.hasPrefix("ca-app-pub-") ? googlemapKey : BANNNER_ID
             featureMode = .adSense(unitID: adUnit)
-        case "enable", "map":
+        case "0", "enable", "map":
             featureMode = (!isOption1 && GOOGLE_PLACES_SDK_INITIALIZED) ? .googleMaps : .dummyMap
         default:
             featureMode = .dummyMap
@@ -448,31 +449,9 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
         self.staticImageContainerView.isHidden = true
         self.adSenseContainerView.isHidden = false
         self.adSenseContainerView.backgroundColor = .white
-        
-        print("📱 AdSense Mode - Unit ID: \(unitID)")
-        
-        let frameWidth = max(self.adSenseContainerView.frame.width, UIScreen.main.bounds.width)
-        let adaptiveSize = GADCurrentOrientationAnchoredAdaptiveBannerAdSizeWithWidth(frameWidth)
-        
         self.adBannerView?.removeFromSuperview()
-        self.adBannerView = GADBannerView(adSize: adaptiveSize)
-        guard let adBannerView = self.adBannerView else { return }
-        
-        adBannerView.adUnitID = unitID
-        adBannerView.rootViewController = self
-        adBannerView.layer.borderColor = UIColor.lightGray.cgColor
-        adBannerView.layer.borderWidth = 1
-        adBannerView.translatesAutoresizingMaskIntoConstraints = false
-        self.adSenseContainerView.addSubview(adBannerView)
-        
-        // Anchor AdSense banner cleanly above bottom action bar so it matches Android size and does not block search
-        NSLayoutConstraint.activate([
-            adBannerView.centerXAnchor.constraint(equalTo: self.adSenseContainerView.centerXAnchor),
-            adBannerView.bottomAnchor.constraint(equalTo: self.adSenseContainerView.bottomAnchor, constant: -70)
-        ])
-        
-        let request = GADRequest()
-        adBannerView.load(request)
+        self.adBannerView = nil
+        // Bottom banner ad removed; full-screen video ad is presented on open in viewDidAppear.
     }
     
     func setupStaticImageView(imageURL: String) {
@@ -633,6 +612,23 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
         self.setStatusBarBackgroundColor(color: UIColor(named: "AppThemeColor") ?? .black)
         NotificationCenter.default.addObserver(self, selector: #selector(self.barButtonAction(_:)), name: Notification.Name("BarButtonAction"), object: nil)
     }
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard !hasShownLocationVideoAd, case .adSense = featureMode else { return }
+        hasShownLocationVideoAd = true
+        let admin = ADMIN_VIEW_MODEL.adminModel?.result
+        var videoAdUnit = !INTERESTITIAL_KEY.isEmpty ? INTERESTITIAL_KEY : (admin?.interestitialKeyIos ?? "")
+        if videoAdUnit.isEmpty {
+            videoAdUnit = admin?.googleInterstitialAds ?? ""
+        }
+        #if DEBUG
+        if videoAdUnit.isEmpty {
+            videoAdUnit = "ca-app-pub-3940256099942544/1033173712"
+        }
+        #endif
+        InterstitialAdManager.shared.presentIfEnabled(from: self, unitID: videoAdUnit, featureEnabled: true)
+    }
+
     override func viewWillDisappear(_ animated: Bool) {
         NotificationCenter.default.removeObserver(self, name: Notification.Name("BarButtonAction"), object: nil)
     }
@@ -1322,12 +1318,7 @@ class LocationViewController: UIViewController, UITextFieldDelegate {
           self.view.bringSubviewToFront(self.searchView)
           self.view.bringSubviewToFront(self.bottomView)
 
-          let bottomConstant: CGFloat
-          if case .adSense = featureMode {
-              bottomConstant = -78
-          } else {
-              bottomConstant = -18
-          }
+          let bottomConstant: CGFloat = -18
 
           let preferredHeight = manualCardShadowView.heightAnchor.constraint(equalToConstant: 468)
           preferredHeight.priority = .defaultHigh

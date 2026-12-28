@@ -99,6 +99,9 @@ class ChatViewController: UIViewController {
          NotificationCenter.default.addObserver(self, selector: #selector(detectHeadphonePlugged), name: AVAudioSession.routeChangeNotification, object: nil)
          */
     }
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
     
     override var preferredStatusBarStyle: UIStatusBarStyle {
         return .lightContent
@@ -116,6 +119,7 @@ class ChatViewController: UIViewController {
         }
     }
     override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
         self.changeIntoLTR()
     }
     func configUI() {
@@ -855,8 +859,11 @@ extension ChatViewController: UITableViewDelegate, UITableViewDataSource {
         let cell = tableView.dequeueReusableCell(withIdentifier: "ChatSubTableViewCell") as! ChatSubTableViewCell
         cell.semanticContentAttribute = .forceLeftToRight
         cell.languageButton.tag = indexPath.row
+        cell.acceptButton.removeTarget(self, action: #selector(acceptButtonAct), for: .touchUpInside)
         cell.acceptButton.addTarget(self, action: #selector(acceptButtonAct), for: .touchUpInside)
+        cell.declineButton.removeTarget(self, action: #selector(declineButtonAct(_:)), for: .touchUpInside)
         cell.declineButton.addTarget(self, action: #selector(declineButtonAct(_:)), for: .touchUpInside)
+        cell.buyNowButton.removeTarget(self, action: #selector(buynowButtonAct), for: .touchUpInside)
         cell.buyNowButton.addTarget(self, action: #selector(buynowButtonAct), for: .touchUpInside)
         cell.acceptButton.tag = indexPath.row
         cell.declineButton.tag = indexPath.row
@@ -876,7 +883,9 @@ extension ChatViewController: UITableViewDelegate, UITableViewDataSource {
         
         cell.listImageView.tag = indexPath.row
         cell.listImageView.isUserInteractionEnabled = true
-        cell.listImageView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.listImageAct(_:))))
+        if (cell.listImageView.gestureRecognizers ?? []).isEmpty {
+            cell.listImageView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.listImageAct(_:))))
+        }
         cell.refreshChat = {
             self.tableView.beginUpdates()
             if self.chatModelArray.count > 1{

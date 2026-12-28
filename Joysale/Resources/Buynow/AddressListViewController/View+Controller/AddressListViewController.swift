@@ -124,6 +124,7 @@ extension AddressListViewController: UITableViewDelegate, UITableViewDataSource 
         self.noItemStackView.isHidden = true
         let cell = tableView.dequeueReusableCell(withIdentifier: "AddressListTableViewCell") as! AddressListTableViewCell
         cell.moreButton.tag = indexPath.section
+        cell.moreButton.removeTarget(self, action: #selector(self.moreButtonAct(_:)), for: .touchUpInside)
         cell.moreButton.addTarget(self, action: #selector(self.moreButtonAct(_:)), for: .touchUpInside)
         cell.isFromBuyNowPage = false
         cell.loadData(addressResult: self.addressListArray[indexPath.section])

@@ -66,6 +66,9 @@ class CommentViewController: UIViewController {
         Utility.shared.startAnimation(viewController: self)
         self.loadData()
     }
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
 
     @objc func keyboardWillShow(sender: NSNotification) {
         let info = sender.userInfo!
@@ -182,13 +185,18 @@ extension CommentViewController: UITableViewDelegate, UITableViewDataSource {
             cell.loadData(commentData)
         }
         cell.moreButton.tag = indexPath.section
+        cell.moreButton.removeTarget(self, action: #selector(self.moreButtonAct(_:)), for: .touchUpInside)
         cell.moreButton.addTarget(self, action: #selector(self.moreButtonAct(_:)), for: .touchUpInside)
         cell.profileImageView.isUserInteractionEnabled = true
         cell.profileImageView.tag = indexPath.section
-        cell.profileImageView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.profileImageAct(_:))))
+        if (cell.profileImageView.gestureRecognizers ?? []).isEmpty {
+            cell.profileImageView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.profileImageAct(_:))))
+        }
         cell.userNameLabel.isUserInteractionEnabled = true
-       cell.userNameLabel.tag = indexPath.section
-        cell.userNameLabel.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.profileImageAct(_:))))
+        cell.userNameLabel.tag = indexPath.section
+        if (cell.userNameLabel.gestureRecognizers ?? []).isEmpty {
+            cell.userNameLabel.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.profileImageAct(_:))))
+        }
         return cell
     }
     @objc func profileImageAct(_ sender: UITapGestureRecognizer) {

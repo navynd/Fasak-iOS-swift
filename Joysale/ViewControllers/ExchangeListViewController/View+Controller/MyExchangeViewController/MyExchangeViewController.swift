@@ -106,13 +106,19 @@ extension MyExchangeViewController: UITableViewDelegate, UITableViewDataSource {
 //        }
         cell.userImageView.isUserInteractionEnabled = true
         cell.userImageView.tag = indexPath.section
-        cell.userImageView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.userImageAct(_:))))
+        if (cell.userImageView.gestureRecognizers ?? []).isEmpty {
+            cell.userImageView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.userImageAct(_:))))
+        }
         cell.exchangerImageView.isUserInteractionEnabled = true
         cell.exchangerImageView.tag = indexPath.section
-        cell.exchangerImageView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.exchangeProductDetailsAct)))
+        if (cell.exchangerImageView.gestureRecognizers ?? []).isEmpty {
+            cell.exchangerImageView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.exchangeProductDetailsAct)))
+        }
         cell.myProductImageView.isUserInteractionEnabled = true
         cell.myProductImageView.tag = indexPath.section
-        cell.myProductImageView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.myProductDetailsAct)))
+        if (cell.myProductImageView.gestureRecognizers ?? []).isEmpty {
+            cell.myProductImageView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.myProductDetailsAct)))
+        }
 
         return cell
     }

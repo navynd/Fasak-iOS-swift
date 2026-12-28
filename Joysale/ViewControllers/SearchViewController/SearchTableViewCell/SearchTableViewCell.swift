@@ -30,6 +30,7 @@ class SearchTableViewCell: UITableViewCell {
         self.viewType = 1
     }
     override func layoutSubviews() {
+        super.layoutSubviews()
         if self.viewType == 1 {
             self.backgroundColor = UIColor(named: "whitecolor")
         }

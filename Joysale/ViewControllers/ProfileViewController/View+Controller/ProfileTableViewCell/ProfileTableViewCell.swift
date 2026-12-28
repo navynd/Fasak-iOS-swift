@@ -31,6 +31,8 @@ class ProfileTableViewCell: UITableViewCell {
     
     override func prepareForReuse() {
         super.prepareForReuse()
+        self.backgroundColor = .white
+        self.contentView.backgroundColor = .white
         self.AdsSwitch.isHidden = true
         self.ArrowView.isHidden = false
         self.notificationButton.isHidden = true

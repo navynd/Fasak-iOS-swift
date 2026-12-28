@@ -26,6 +26,7 @@ class FollowAndReviewViewController: UIViewController {
     var offset = 0
     var isFound = true
     private let refreshControl = UIRefreshControl()
+    private var hasConfiguredTable = false
     // Own User Follwed IDS
     var follwedArray = [String]()
     let delegate = UIApplication.shared.delegate as! AppDelegate
@@ -48,16 +49,23 @@ class FollowAndReviewViewController: UIViewController {
         }
         self.noItemDesLabel.config(color: UIColor(named: "SecondaryTextColor"), font: UIFont(name: APP_FONT_BOLD, size: 14), align: .center, text: descString)
 
-        self.tableView.register(UINib(nibName: "FollowAndReviewTableCell", bundle: nil), forCellReuseIdentifier: "FollowAndReviewTableCell")
-        
-        self.tableView.sectionHeaderHeight = UITableView.automaticDimension
-        self.tableView.estimatedSectionHeaderHeight = 50
-        if #available(iOS 10.0, *) {
-            self.tableView.refreshControl = refreshControl
-        } else {
-            self.tableView.addSubview(refreshControl)
+        if !self.hasConfiguredTable {
+            self.hasConfiguredTable = true
+            self.tableView.register(UINib(nibName: "FollowAndReviewTableCell", bundle: nil), forCellReuseIdentifier: "FollowAndReviewTableCell")
+            self.tableView.backgroundColor = UIColor(named: "BackGroundColor")
+            self.tableView.clipsToBounds = true
+            self.tableView.rowHeight = UITableView.automaticDimension
+            self.tableView.estimatedRowHeight = 80
+            self.tableView.sectionHeaderHeight = 8
+            self.tableView.sectionFooterHeight = CGFloat.leastNormalMagnitude
+            self.tableView.tableFooterView = UIView(frame: .zero)
+            if #available(iOS 10.0, *) {
+                self.tableView.refreshControl = refreshControl
+            } else {
+                self.tableView.addSubview(refreshControl)
+            }
+            self.refreshControl.addTarget(self, action: #selector(self.refreshAct), for: .valueChanged)
         }
-        self.refreshControl.addTarget(self, action: #selector(self.refreshAct), for: .valueChanged)
         self.offset = 0
         self.isFound = true
         self.loadData()
@@ -213,33 +221,48 @@ extension FollowAndReviewViewController: UITableViewDelegate, UITableViewDataSou
         return 8
     }
     func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat {
-        return 0
+        return CGFloat.leastNormalMagnitude
+    }
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        let headerView = UIView()
+        headerView.backgroundColor = .clear
+        return headerView
+    }
+    func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? {
+        return UIView(frame: .zero)
     }
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "FollowAndReviewTableCell") as! FollowAndReviewTableCell
+        let cell = tableView.dequeueReusableCell(withIdentifier: "FollowAndReviewTableCell", for: indexPath) as! FollowAndReviewTableCell
         cell.userImageView.isUserInteractionEnabled = true
-        cell.userImageView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.profileImageAct(_:))))
+        if (cell.userImageView.gestureRecognizers ?? []).isEmpty {
+            cell.userImageView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.profileImageAct(_:))))
+        }
         cell.followButton.tag = indexPath.section
+        cell.followButton.removeTarget(self, action: #selector(followButtonAct(_:)), for: .touchUpInside)
         cell.followButton.addTarget(self, action: #selector(followButtonAct(_:)), for: .touchUpInside)
         cell.userImageView.tag = indexPath.section
         var totalCount = 0
         if self.view.tag != 4 {
             if self.view.tag == 2 {
-                cell.loadData(self.followersListArray[indexPath.section], follwedArray: self.follwedArray)
+                if self.followersListArray.indices.contains(indexPath.section) {
+                    cell.loadData(self.followersListArray[indexPath.section], follwedArray: self.follwedArray)
+                }
                 totalCount = self.followersListArray.count
             }
             else if self.view.tag == 3 {
-                cell.loadData(self.follwingListArray[indexPath.section], follwedArray: self.follwedArray)
+                if self.follwingListArray.indices.contains(indexPath.section) {
+                    cell.loadData(self.follwingListArray[indexPath.section], follwedArray: self.follwedArray)
+                }
                 totalCount = self.follwingListArray.count
             }
         }
         else {
-            if self.reviewListArray.count > indexPath.section {
+            if self.reviewListArray.indices.contains(indexPath.section) {
                 cell.loadReviewData(self.reviewListArray[indexPath.section])
             }
             totalCount = self.reviewListArray.count
         }
-        if indexPath.row == (totalCount - 1) && self.isFound && totalCount >= 20{
+        if indexPath.section == (totalCount - 1) && self.isFound && totalCount >= 20 {
             self.offset = totalCount
             self.bottomLoader.startAnimating()
             self.loadData()
@@ -276,28 +299,47 @@ extension FollowAndReviewViewController: UITableViewDelegate, UITableViewDataSou
         if (UserDefaultModule.shared.getUserData()?.user_id ?? "" != "") {
             var userId = ""
             if self.view.tag == 2 {
+                guard self.followersListArray.indices.contains(sender.tag) else { return }
                 userId = "\(self.followersListArray[sender.tag].userId ?? 0)"
             }
             else {
+                guard self.follwingListArray.indices.contains(sender.tag) else { return }
                 userId = "\(self.follwingListArray[sender.tag].userId ?? 0)"
             }
             
-            let type = sender.currentImage == #imageLiteral(resourceName: "Follow") ? "unfollow" : "follow"
+            let isCurrentlyFollowing = self.follwedArray.contains(userId)
+            let type = isCurrentlyFollowing ? "unfollow" : "follow"
             if type == "follow" {
                 self.follwedArray.append(userId)
-                sender.setImage(#imageLiteral(resourceName: "Follow"), for: .normal)
-                sender.backgroundColor = UIColor(named: "AppThemeColor")
             }
             else {
-                self.follwedArray.removeAll(where: {$0 == userId})
+                self.follwedArray.removeAll(where: { $0 == userId })
+            }
+            if let cell = self.tableView.cellForRow(at: IndexPath(row: 0, section: sender.tag)) as? FollowAndReviewTableCell {
+                cell.applyFollowButtonStyle(isFollowing: type == "follow")
+            }
+            else if type == "follow" {
+                sender.setImage(#imageLiteral(resourceName: "Follow"), for: .normal)
+                sender.backgroundColor = UIColor(named: "AppThemeColor")
+                sender.tintColor = UIColor(named: "whitecolor")
+            }
+            else {
                 sender.setImage(#imageLiteral(resourceName: "unFollow"), for: .normal)
                 sender.backgroundColor = UIColor(named: "FollwerButtonColor")
+                sender.tintColor = UIColor(named: "lightWhite")
             }
             self.viewModel.followUser(user_id: UserDefaultModule.shared.getUserData()?.user_id ?? "", follow_id: userId, type: type, onSuccess: { (success) in
                 if !success {
                     self.loadData()
                 }
             }) { (failure) in
+                if type == "follow" {
+                    self.follwedArray.removeAll(where: { $0 == userId })
+                }
+                else if !self.follwedArray.contains(userId) {
+                    self.follwedArray.append(userId)
+                }
+                self.tableView.reloadData()
             }
         }
         else{

@@ -32,9 +32,14 @@ class FilterTableViewCell: UITableViewCell, UITextFieldDelegate {
     
      @IBOutlet weak var MinTitle: UILabel!
      @IBOutlet weak var MaxTitle: UILabel!
+     private var distanceSliderTopConstraint: NSLayoutConstraint?
      
      override func awakeFromNib() {
          super.awakeFromNib()
+         self.distanceSliderTopConstraint = self.contentView.constraints.first { constraint in
+             (constraint.firstItem as? UIView === self.slider && constraint.secondItem as? UIView === self.distanceButton)
+                 || (constraint.firstItem as? UIView === self.distanceButton && constraint.secondItem as? UIView === self.slider)
+         }
          self.configUI()
          // Initialization code
      }
@@ -72,6 +77,7 @@ class FilterTableViewCell: UITableViewCell, UITextFieldDelegate {
         maxPriceTextField.textAlignment = .center
     }
      func loadData(section: Int, row: Int, text: String) {
+         self.setDistanceConstraintActive(section == 1)
          self.titleStackView.isHidden = true
          self.filterDescLabel.isHidden = true
          self.distanceFilterStackView.isHidden = true
@@ -141,12 +147,19 @@ class FilterTableViewCell: UITableViewCell, UITextFieldDelegate {
          }
          else if section == 2 {
              let rangeArray = FILTER_DATA.Price.components(separatedBy: "-")
+             let sliderMin: Double = 0
+             let sliderMax: Double = 99999999
              self.priceStackView.isHidden = false
-             self.priceSlider.minimumValue = 0
-             self.priceSlider.maximumValue = 99999999
-             if let lastVal = Int(rangeArray.last ?? ""), let firstVal = Int(rangeArray.first ?? "") {
-                 self.priceSlider.lowerValue = Double(firstVal)
-                 self.priceSlider.upperValue = Double(lastVal)
+             self.priceSlider.minimumValue = sliderMin
+             self.priceSlider.maximumValue = sliderMax
+             // Prevent the two 31pt thumbs from crossing or overlapping on the track
+             self.priceSlider.minimumDistance = (sliderMax - sliderMin) * 0.12
+             if let lastVal = Int64(rangeArray.last?.replacingOccurrences(of: ",", with: "") ?? ""),
+                let firstVal = Int64(rangeArray.first?.replacingOccurrences(of: ",", with: "") ?? "") {
+                 let clampedLower = max(sliderMin, min(Double(firstVal), sliderMax))
+                 let clampedUpper = max(clampedLower, min(Double(lastVal), sliderMax))
+                 self.priceSlider.lowerValue = clampedLower
+                 self.priceSlider.upperValue = clampedUpper
                  self.minimumPriceLabel.text = "\(firstVal)"
                  self.maximumPriceLabel.text = "\(lastVal)"
                  self.priceSlider.semanticContentAttribute = .unspecified
@@ -155,8 +168,8 @@ class FilterTableViewCell: UITableViewCell, UITextFieldDelegate {
                  }
              }
              else {
-                 self.priceSlider.lowerValue = 0
-                 self.priceSlider.upperValue = 99999999
+                 self.priceSlider.lowerValue = sliderMin
+                 self.priceSlider.upperValue = sliderMax
                  self.minimumPriceLabel.text = "\(0)"
                  self.maximumPriceLabel.text = "\(99999999)+"
              }
@@ -212,6 +225,7 @@ class FilterTableViewCell: UITableViewCell, UITextFieldDelegate {
          }
      }
      func loadFilterData(_ filterData: ProductFilterModel) {
+         self.setDistanceConstraintActive(false)
          let updatedFilter = Utility.shared.filterStringToDict(FILTER_DATA.filters)
          self.distanceButton.isHidden = true
          self.titleStackView.isHidden = true
@@ -252,8 +266,11 @@ class FilterTableViewCell: UITableViewCell, UITextFieldDelegate {
          else if filterData.type == "range" {
              self.titleStackView.isHidden = false
              self.priceStackView.isHidden = false
-             self.priceSlider.minimumValue = Double(filterData.minValue) ?? 0
-             self.priceSlider.maximumValue = Double(filterData.maxValue) ?? 0
+             let rMin = Double(filterData.minValue) ?? 0
+             let rMax = Double(filterData.maxValue) ?? 0
+             self.priceSlider.minimumValue = rMin
+             self.priceSlider.maximumValue = rMax
+             self.priceSlider.minimumDistance = rMax > rMin ? (rMax - rMin) * 0.12 : 0
              if let filterDict = updatedFilter.range.filter({$0.id == filterData.id}).first {
                  self.priceSlider.lowerValue = Double(filterDict.min_value ?? "0") ?? 0
                  self.priceSlider.upperValue = Double(filterDict.max_value ?? "0") ?? 0
@@ -274,6 +291,12 @@ class FilterTableViewCell: UITableViewCell, UITextFieldDelegate {
              }
          }
      }
+     /// Deactivates XIB constraint `0FC-9K-Gi4` (distance slider top -> distanceButton bottom) on non-Distance rows
+     /// so hidden distance constraints never clip the top of the Price section boxes.
+     private func setDistanceConstraintActive(_ active: Bool) {
+         self.distanceSliderTopConstraint?.isActive = active
+     }
+
      func rangeSliderViewAct(value: String) {
          if value != "" {
              let rangeArray = value.components(separatedBy: "-")

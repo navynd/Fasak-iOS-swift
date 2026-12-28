@@ -34,6 +34,9 @@
          NotificationCenter.default.addObserver(self, selector: #selector(updateMsg), name: Notification.Name("updateMsg"), object: nil)
          // Do any additional setup after loading the view.
      }
+     deinit {
+         NotificationCenter.default.removeObserver(self)
+     }
      override func viewWillAppear(_ animated: Bool) {
          
          CURRENT_CHAT = ""
@@ -43,11 +46,20 @@
                  self.loadData()
                  self.loadBannerView()
              }
+         } else {
+             self.loadBannerView()
          }
      }
      override func viewDidAppear(_ animated: Bool) {
          super.viewDidAppear(animated)
          hasShownPopup = false
+         // Ensure banner clears any iOS 26+ custom tab bar height difference on non-notch phones
+         if #available(iOS 26.0, *), let tabBar = self.tabBarController?.tabBar {
+             let extraHeight = max(0, 56 - tabBar.bounds.height)
+             if extraHeight > 0 && self.additionalSafeAreaInsets.bottom != extraHeight {
+                 self.additionalSafeAreaInsets.bottom = extraHeight
+             }
+         }
      }
      
      func configUI() {
@@ -75,28 +87,50 @@
 
 
     func loadBannerView() {
-        self.bannerView.isHidden = false
-
-        if (ADMIN_VIEW_MODEL.adminModel?.result.googleAds ?? "").lowercased() == "enable" {
-            // MARK: Banner Ads AddOn
-            bannerView1 = GADBannerView(adSize: GADAdSizeBanner)
-            bannerView1.translatesAutoresizingMaskIntoConstraints = false
-            bannerView.addSubview(bannerView1)
-            bannerView1.leftAnchor.constraint(equalTo: bannerView.leftAnchor, constant: 0).isActive = true
-            bannerView1.rightAnchor.constraint(equalTo: bannerView.rightAnchor, constant: 0).isActive = true
-            bannerView1.topAnchor.constraint(equalTo: bannerView.topAnchor, constant: 0).isActive = true
-            bannerView1.bottomAnchor.constraint(equalTo: bannerView.bottomAnchor, constant: 0).isActive = true
-            
-            self.bannerView1.frame  = self.bannerView.bounds
-            self.bannerView.isHidden = false
-            self.bannerView1.adUnitID = BANNNER_ID
-            self.bannerView1.rootViewController = self
-            self.bannerView1.load(GADRequest())
-            self.bannerView1.delegate = self
-        } else {
+        let admin = ADMIN_VIEW_MODEL.adminModel?.result
+        var adUnitID = BANNNER_ID
+        #if DEBUG
+        if adUnitID.isEmpty {
+            adUnitID = "ca-app-pub-3940256099942544/6300978111"
+        }
+        #endif
+        let adsEnabled = ((admin?.adsenseEnable ?? 0) == 1 || (admin?.googleAds ?? "").lowercased() == "enable")
+        guard adsEnabled, !adUnitID.isEmpty else {
+            self.bannerView1?.removeFromSuperview()
+            self.bannerView1 = nil
             self.bannerView.isHidden = true
+            return
         }
 
+        // Reuse existing banner view when already mounted so viewWillAppear doesn't tear it down mid-load
+        if let existing = self.bannerView1, existing.superview === self.bannerView {
+            self.bannerView.isHidden = false
+            existing.load(GADRequest())
+            return
+        }
+
+        self.bannerView1?.removeFromSuperview()
+        self.bannerView.backgroundColor = .white
+        self.bannerView.layer.borderColor = UIColor.lightGray.cgColor
+        self.bannerView.layer.borderWidth = 0.5
+        self.bannerView.isHidden = false
+
+        let banner = GADBannerView(adSize: GADAdSizeBanner)
+        banner.translatesAutoresizingMaskIntoConstraints = false
+        banner.adUnitID = adUnitID
+        banner.rootViewController = self
+        banner.delegate = self
+        self.bannerView.addSubview(banner)
+        NSLayoutConstraint.activate([
+            banner.leadingAnchor.constraint(equalTo: self.bannerView.leadingAnchor),
+            banner.trailingAnchor.constraint(equalTo: self.bannerView.trailingAnchor),
+            banner.topAnchor.constraint(equalTo: self.bannerView.topAnchor),
+            banner.bottomAnchor.constraint(equalTo: self.bannerView.bottomAnchor),
+            banner.heightAnchor.constraint(equalToConstant: 50)
+        ])
+        self.bannerView.superview?.layoutIfNeeded()
+        self.bannerView1 = banner
+        banner.load(GADRequest())
     }
      @objc func refreshAct() {
          self.offset = 0
@@ -323,15 +357,14 @@
  // MARK: - GADBannerViewDelegate
  extension ChatListViewController: GADBannerViewDelegate{
     //banner view delegate
-    func adViewDidReceiveAd(_ bannerView: GADBannerView) {
+    func bannerViewDidReceiveAd(_ bannerView: GADBannerView) {
+        self.bannerView.isHidden = false
         bannerView.isHidden = false
-        UIView.animate(withDuration: 1, animations: {
-            bannerView.isHidden = false
-        })
+        print("CHAT BANNER LOADED")
     }
     func bannerView(_ bannerView: GADBannerView, didFailToReceiveAdWithError error: Error) {
         self.bannerView.isHidden = true
-        print("BANNER ERROR \(error.localizedDescription)")
+        print("CHAT BANNER ERROR \(error.localizedDescription)")
     }
 }
 
